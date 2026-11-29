@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Shiv Vani Model Sr. Sec. School — 3D Multiplayer Campus</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <style>
+      body { touch-action: none; overflow: hidden; }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- ======= JOIN SCREEN ======= -->
+      <div id="join-overlay">
+        <div class="join-card">
+          <div class="join-emblem">
+            <div class="emblem-ring"><span>SHIV VANI</span><small>ESTD. 1981</small></div>
+          </div>
+          <h1>Shiv Vani Model Sr. Sec. School</h1>
+          <p class="join-subtitle">Multiplayer 3D Campus — Mahavir Enclave, New Delhi</p>
+          <div class="join-form">
+            <input id="join-name" type="text" maxlength="18" placeholder="Your Name (e.g. Aryan)" autocomplete="off" />
+            <label class="form-label">Select Your House:</label>
+            <div class="house-picker">
+              <button class="house-btn active" data-house="aravali" style="--hc:#dc2626">🔴 Aravali</button>
+              <button class="house-btn" data-house="nilgiri" style="--hc:#16a34a">🟢 Nilgiri</button>
+              <button class="house-btn" data-house="shivalik" style="--hc:#2563eb">🔵 Shivalik</button>
+              <button class="house-btn" data-house="vindhyachal" style="--hc:#eab308">🟡 Vindhyachal</button>
+            </div>
+            <button id="btn-enter" class="btn-play">Enter School</button>
+          </div>
+          <p class="join-note">Laptop: WASD + Mouse · Mobile: Touch Joystick · <b>E</b> to interact &amp; sit</p>
+        </div>
+      </div>
+
+      <!-- ======= HUD TOP-LEFT ======= -->
+      <div id="hud-top-left" class="hud-panel">
+        <div class="school-badge">
+          <div class="emblem-mini">SV</div>
+          <div>
+            <div class="school-name">SHIV VANI MODEL SR. SEC. SCHOOL</div>
+            <div class="school-sub">Mahavir Enclave • Palam-Dabri Road • Estd. 1981</div>
+          </div>
+        </div>
+        <div class="location-bar">
+          <span id="hud-floor" class="pill floor-pill">Ground Floor</span>
+          <span id="hud-zone" class="pill zone-pill">Main Gate</span>
+          <span id="hud-players" class="pill" style="background:rgba(5,150,105,0.85)">👥 1</span>
+        </div>
+        <div id="hud-room-meta" class="room-meta">Explore the campus or press E near doors &amp; equipment</div>
+        <div id="hud-held-item" class="held-item hidden">🏀 Holding Basketball — E to Shoot</div>
+      </div>
+
+      <!-- ======= HUD TOP-RIGHT ======= -->
+      <div id="hud-top-right" class="hud-panel">
+        <div class="stat-row">
+          <span id="hud-cam-mode" class="pill mode-pill">3rd Person (V)</span>
+          <span id="hud-fps" class="pill fps-pill">60 FPS</span>
+        </div>
+        <div class="quick-teleport">
+          <label for="teleport-select">Jump:</label>
+          <select id="teleport-select">
+            <option value="">-- Landmark --</option>
+            <option value="gate">Main Gate (Street)</option>
+            <option value="breezeway">Entry Breezeway</option>
+            <option value="courtyard">Central Courtyard</option>
+            <option value="stage">Assembly Stage &amp; Canopy</option>
+            <option value="auditorium">Top-Floor Auditorium (F3)</option>
+            <option value="admin">Admin &amp; Principal Office (G)</option>
+            <option value="cafeteria">Cafeteria &amp; Clinic (G)</option>
+            <option value="music">Music Centre &amp; Art/NCC (G)</option>
+            <option value="jrlib">Junior Library (G)</option>
+            <option value="complab">Computer Labs 1 &amp; 2 (F1)</option>
+            <option value="conference">Conference Room (F1)</option>
+            <option value="scilabs">Physics &amp; Chem Labs (F2)</option>
+            <option value="biolabs">Bio &amp; Bio-Tech Labs (F2)</option>
+            <option value="srlib">Senior Library (F2)</option>
+            <option value="classrooms_f3">Class XII Wing (F3)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- ======= CROSSHAIR & INTERACT PROMPT ======= -->
+      <div id="crosshair"></div>
+      <div id="interact-prompt" class="hidden">
+        <span class="key-badge" id="interact-key">E</span>
+        <span id="interact-label">Open Door</span>
+      </div>
+
+      <!-- ======= STAND UP BUTTON (shown when seated) ======= -->
+      <button id="stand-btn" class="hidden action-fab">🧍 Stand Up (E / Space)</button>
+
+      <!-- ======= CONTROLS BAR ======= -->
+      <div id="hud-controls" class="hud-panel">
+        <span><b>WASD</b> Move</span>
+        <span><b>Shift</b> Sprint</span>
+        <span><b>Space</b> Jump</span>
+        <span><b>Mouse</b> Look</span>
+        <span><b>E</b> Interact/Sit</span>
+        <span><b>V</b> Cam</span>
+        <span><b>M</b> Map</span>
+        <span><b>T</b> Chat</span>
+        <span><b>L</b> Directory</span>
+      </div>
+
+      <!-- ======= MINIMAP ======= -->
+      <div id="minimap-panel" class="hud-panel">
+        <div class="minimap-header">
+          <span id="minimap-title">CAMPUS MAP — GROUND</span>
+          <span class="minimap-hint">[M]</span>
+        </div>
+        <canvas id="minimap-canvas" width="220" height="200"></canvas>
+      </div>
+
+      <!-- ======= CHAT PANEL ======= -->
+      <div id="chat-panel" class="hud-panel hidden">
+        <div class="chat-header">
+          <span>💬 Campus Chat</span>
+          <button id="chat-close" class="btn-close">✕</button>
+        </div>
+        <div id="chat-messages"></div>
+        <div class="chat-input-row">
+          <input id="chat-input" type="text" maxlength="180" placeholder="Say something..." autocomplete="off" />
+          <button id="chat-send" class="action-btn">Send</button>
+        </div>
+      </div>
+
+      <!-- ======= INTERACTION MODAL ======= -->
+      <div id="interaction-modal" class="modal hidden">
+        <div class="modal-card">
+          <div class="modal-header">
+            <div>
+              <div id="modal-tag" class="modal-tag">INFO</div>
+              <h2 id="modal-title">Room</h2>
+            </div>
+            <button id="modal-close" class="btn-close">✕</button>
+          </div>
+          <div id="modal-body" class="modal-body"></div>
+          <div id="modal-actions" class="modal-actions"></div>
+        </div>
+      </div>
+
+      <!-- ======= ROOM DIRECTORY ======= -->
+      <div id="directory-modal" class="modal hidden">
+        <div class="modal-card directory-card">
+          <div class="modal-header">
+            <div>
+              <div class="modal-tag">CAMPUS DIRECTORY • ALL 65 CLASSROOMS &amp; FACILITIES</div>
+              <h2>Shiv Vani 3D Campus Directory</h2>
+            </div>
+            <button id="dir-close" class="btn-close">✕</button>
+          </div>
+          <div class="dir-filters">
+            <input id="dir-search" type="text" placeholder="Search room, class, lab..." />
+            <div class="dir-tabs">
+              <button class="dir-tab active" data-floor="all">All</button>
+              <button class="dir-tab" data-floor="0">Ground</button>
+              <button class="dir-tab" data-floor="1">Floor 1</button>
+              <button class="dir-tab" data-floor="2">Floor 2</button>
+              <button class="dir-tab" data-floor="3">Floor 3</button>
+            </div>
+          </div>
+          <div id="dir-list" class="dir-list"></div>
+        </div>
+      </div>
+
+    </div><!-- end #app -->
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

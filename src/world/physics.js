@@ -1,0 +1,141 @@
+export class PhysicsWorld {
+  constructor() {
+    this.colliders = []; // { minX, minY, maxX, maxY, minZ, maxZ, active }
+    this.floors = [];    // { minX, maxX, minZ, maxZ, y }
+    this.ramps = [];     // { minX, maxX, minZ, maxZ, axis: 'x'|'z', yStart, yEnd }
+    this.interactables = []; // { id, x, y, z, radius, label, room, action }
+    this.doors = [];     // { id, group, closedRot, openRot, open, colliderIdx }
+  }
+
+  addBoxCollider(minX, minY, minZ, maxX, maxY, maxZ, active = true) {
+    const idx = this.colliders.length;
+    this.colliders.push({
+      minX: Math.min(minX, maxX),
+      minY: Math.min(minY, maxY),
+      minZ: Math.min(minZ, maxZ),
+      maxX: Math.max(minX, maxX),
+      maxY: Math.max(minY, maxY),
+      maxZ: Math.max(minZ, maxZ),
+      active
+    });
+    return idx;
+  }
+
+  addFloorSlab(minX, minZ, maxX, maxZ, y) {
+    this.floors.push({
+      minX: Math.min(minX, maxX),
+      maxX: Math.max(minX, maxX),
+      minZ: Math.min(minZ, maxZ),
+      maxZ: Math.max(minZ, maxZ),
+      y
+    });
+  }
+
+  addRamp(minX, minZ, maxX, maxZ, axis, yStart, yEnd) {
+    this.ramps.push({
+      minX: Math.min(minX, maxX),
+      maxX: Math.max(minX, maxX),
+      minZ: Math.min(minZ, maxZ),
+      maxZ: Math.max(minZ, maxZ),
+      axis,
+      yStart,
+      yEnd
+    });
+  }
+
+  addInteractable(item) {
+    this.interactables.push(item);
+  }
+
+  /**
+   * Computes highest walkable surface <= currentY + stepUpHeight at (x, z).
+   */
+  getGroundHeight(x, z, currentY, maxStepUp = 0.75) {
+    let bestY = 0; // ground base plane
+    const cap = currentY + maxStepUp;
+
+    for (const f of this.floors) {
+      if (x >= f.minX && x <= f.maxX && z >= f.minZ && z <= f.maxZ) {
+        if (f.y <= cap && f.y > bestY) {
+          bestY = f.y;
+        }
+      }
+    }
+
+    for (const r of this.ramps) {
+      if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) {
+        let t = 0;
+        if (r.axis === 'x') {
+          t = (x - r.minX) / Math.max(0.001, r.maxX - r.minX);
+        } else {
+          t = (z - r.minZ) / Math.max(0.001, r.maxZ - r.minZ);
+        }
+        t = Math.max(0, Math.min(1, t));
+        const ry = r.yStart + (r.yEnd - r.yStart) * t;
+        if (ry <= cap && ry > bestY) {
+          bestY = ry;
+        }
+      }
+    }
+
+    return bestY;
+  }
+
+  /**
+   * Resolves horizontal circle vs AABB collisions for player cylinder (feetY .. feetY + height).
+   */
+  resolveHorizontal(pos, radius = 0.34, playerHeight = 1.68) {
+    const feetY = pos.y + 0.35; // allow stepping up small thresholds/curbs
+    const headY = pos.y + playerHeight;
+
+    for (let pass = 0; pass < 2; pass++) {
+      for (const c of this.colliders) {
+        if (!c.active) continue;
+        if (headY <= c.minY || feetY >= c.maxY) continue;
+
+        const closestX = Math.max(c.minX, Math.min(pos.x, c.maxX));
+        const closestZ = Math.max(c.minZ, Math.min(pos.z, c.maxZ));
+        const dx = pos.x - closestX;
+        const dz = pos.z - closestZ;
+        const distSq = dx * dx + dz * dz;
+
+        if (distSq < radius * radius) {
+          if (distSq > 1e-6) {
+            const dist = Math.sqrt(distSq);
+            const push = radius - dist;
+            pos.x += (dx / dist) * push;
+            pos.z += (dz / dist) * push;
+          } else {
+            // Inside box: push out shortest axis
+            const ox1 = Math.abs(pos.x - c.minX);
+            const ox2 = Math.abs(c.maxX - pos.x);
+            const oz1 = Math.abs(pos.z - c.minZ);
+            const oz2 = Math.abs(c.maxZ - pos.z);
+            const m = Math.min(ox1, ox2, oz1, oz2);
+            if (m === ox1) pos.x = c.minX - radius;
+            else if (m === ox2) pos.x = c.maxX + radius;
+            else if (m === oz1) pos.z = c.minZ - radius;
+            else pos.z = c.maxZ + radius;
+          }
+        }
+      }
+    }
+  }
+
+  findNearestInteractable(pos) {
+    let best = null;
+    let bestDist = Infinity;
+    for (const item of this.interactables) {
+      const dy = Math.abs(item.y - pos.y);
+      if (dy > 2.2) continue;
+      const dx = item.x - pos.x;
+      const dz = item.z - pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d <= item.radius && d < bestDist) {
+        bestDist = d;
+        best = item;
+      }
+    }
+    return best;
+  }
+}

@@ -1,0 +1,54 @@
+import { io } from 'socket.io-client';
+
+export class MultiplayerClient {
+  constructor(callbacks = {}) {
+    this.callbacks = callbacks;
+    this.socket = null;
+    this.selfId = null;
+    this.connected = false;
+  }
+
+  connect(profile) {
+    this.socket = io(window.location.origin, {
+      path: '/socket.io',
+      transports: ['websocket', 'polling']
+    });
+
+    this.socket.on('connect', () => {
+      this.connected = true;
+      this.selfId = this.socket.id;
+      this.socket.emit('player:join', profile);
+    });
+
+    this.socket.on('world:init', (snap) => {
+      this.selfId = snap.selfId;
+      this.callbacks.onWorldInit?.(snap);
+    });
+
+    this.socket.on('player:joined', (p) => this.callbacks.onPlayerJoined?.(p));
+    this.socket.on('player:moved', (p) => this.callbacks.onPlayerMoved?.(p));
+    this.socket.on('player:left', (d) => this.callbacks.onPlayerLeft?.(d));
+    this.socket.on('door:updated', (d) => this.callbacks.onDoorUpdated?.(d));
+    this.socket.on('seat:claimed', (d) => this.callbacks.onSeatClaimed?.(d));
+    this.socket.on('seat:released', (d) => this.callbacks.onSeatReleased?.(d));
+    this.socket.on('seat:denied', (d) => this.callbacks.onSeatDenied?.(d));
+    this.socket.on('smartboard:updated', (d) => this.callbacks.onSmartboardUpdated?.(d));
+    this.socket.on('auditorium:updated', (d) => this.callbacks.onAuditoriumUpdated?.(d));
+    this.socket.on('basketball:updated', (d) => this.callbacks.onBasketballUpdated?.(d));
+    this.socket.on('chat:message', (m) => this.callbacks.onChatMessage?.(m));
+    this.socket.on('disconnect', () => { this.connected = false; });
+  }
+
+  emit(event, data) {
+    if (this.socket && this.connected) this.socket.emit(event, data);
+  }
+
+  sendMove(state) { this.emit('player:move', state); }
+  sendDoorToggle(id, open) { this.emit('door:toggle', { id, open }); }
+  sendSeatClaim(seatId) { this.emit('seat:claim', { seatId }); }
+  sendSeatRelease(seatId) { this.emit('seat:release', { seatId }); }
+  sendSmartboardCycle(slideIndex) { this.emit('smartboard:cycle', { slideIndex }); }
+  sendAuditoriumUpdate(patch) { this.emit('auditorium:update', patch); }
+  sendBasketballUpdate(ball) { this.emit('basketball:update', ball); }
+  sendChat(text) { this.emit('chat:send', { text }); }
+}

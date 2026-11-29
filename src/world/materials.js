@@ -1,0 +1,445 @@
+import * as THREE from 'three';
+
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+export function createBreezewayTileTexture() {
+  const c = makeCanvas(512, 512);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#5f6770';
+  ctx.fillRect(0, 0, 512, 512);
+
+  const cols = 4;
+  const rows = 8;
+  const tw = 512 / cols;
+  const th = 512 / rows;
+  for (let r = 0; r < rows; r++) {
+    for (let col = 0; col < cols; col++) {
+      const shade = 82 + ((r * 7 + col * 13) % 20);
+      ctx.fillStyle = `rgb(${shade}, ${shade + 5}, ${shade + 10})`;
+      ctx.fillRect(col * tw + 4, r * th + 4, tw - 8, th - 8);
+    }
+  }
+  ctx.strokeStyle = '#e5e7eb';
+  ctx.lineWidth = 4;
+  for (let i = 0; i <= cols; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * tw, 0);
+    ctx.lineTo(i * tw, 512);
+    ctx.stroke();
+  }
+  for (let j = 0; j <= rows; j++) {
+    ctx.beginPath();
+    ctx.moveTo(0, j * th);
+    ctx.lineTo(512, j * th);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 6);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createCourtyardPavingTexture() {
+  const c = makeCanvas(512, 512);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#d4d8dd';
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.strokeStyle = '#b7bec7';
+  ctx.lineWidth = 2;
+  for (let i = 0; i <= 8; i++) {
+    const p = i * 64;
+    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 512); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(512, p); ctx.stroke();
+  }
+  for (let i = 0; i < 600; i++) {
+    const x = (i * 73) % 512;
+    const y = (i * 137) % 512;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(0,0,0,0.03)' : 'rgba(255,255,255,0.05)';
+    ctx.fillRect(x, y, 3, 3);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(7, 6);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createTerracottaTexture() {
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#a83c32';
+  ctx.fillRect(0, 0, 256, 256);
+  const bh = 24;
+  const bw = 64;
+  for (let r = 0; r < 12; r++) {
+    const off = (r % 2) * (bw / 2);
+    for (let col = -1; col < 5; col++) {
+      const v = ((r * 11 + col * 17) % 16) - 8;
+      ctx.fillStyle = `rgb(${168 + v}, ${58 + Math.floor(v * 0.5)}, ${48 + Math.floor(v * 0.4)})`;
+      ctx.fillRect(col * bw + off + 2, r * bh + 2, bw - 3, bh - 3);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createGraniteTexture() {
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#373e47';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1800; i++) {
+    const x = (i * 53) % 256;
+    const y = (i * 97) % 256;
+    const g = 46 + (i % 52);
+    ctx.fillStyle = `rgb(${g}, ${g + 4}, ${g + 8})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createEmblemTexture() {
+  const c = makeCanvas(512, 512);
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 512, 512);
+
+  // Outer silver/white ring
+  ctx.beginPath();
+  ctx.arc(256, 256, 240, 0, Math.PI * 2);
+  ctx.fillStyle = '#e5e7eb';
+  ctx.fill();
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = '#334155';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(256, 256, 175, 0, Math.PI * 2);
+  ctx.fillStyle = '#1e293b';
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#f8fafc';
+  ctx.stroke();
+
+  // Torch / Book crest in center
+  ctx.fillStyle = '#fbbf24';
+  ctx.beginPath();
+  ctx.moveTo(256, 130);
+  ctx.lineTo(275, 195);
+  ctx.lineTo(237, 195);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(200, 210, 112, 65);
+  ctx.fillStyle = '#16a34a';
+  ctx.fillRect(208, 218, 44, 48);
+  ctx.fillRect(260, 218, 44, 48);
+
+  // Curved / bold text
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 34px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText('SHIV VANI MODEL', 256, 72);
+  ctx.font = 'bold 28px Arial';
+  ctx.fillText('SR. SEC. SCHOOL', 256, 458);
+
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = 'bold 28px Arial';
+  ctx.fillText('ESTD. 1981', 256, 330);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createSignboardTexture() {
+  const c = makeCanvas(512, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillStyle = '#166534';
+  ctx.fillRect(0, 0, 512, 48);
+  ctx.fillRect(0, 212, 512, 44);
+  ctx.strokeStyle = '#166534';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, 502, 246);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 24px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText('CBSE AFFILIATED • ESTD. 1981', 256, 32);
+
+  ctx.fillStyle = '#14532d';
+  ctx.font = 'bold 34px Arial';
+  ctx.fillText('SHIV VANI MODEL', 256, 112);
+  ctx.fillText('SR. SEC. SCHOOL', 256, 156);
+  ctx.fillStyle = '#991b1b';
+  ctx.font = 'bold 20px Arial';
+  ctx.fillText('Mahavir Enclave, Palam-Dabri Road', 256, 192);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 20px Arial';
+  ctx.fillText('NURSERY TO CLASS XII', 256, 241);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createPlaqueTexture(code, label) {
+  const c = makeCanvas(256, 96);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#1d4ed8';
+  ctx.fillRect(0, 0, 256, 96);
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(4, 4, 248, 88);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 30px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(code, 128, 42);
+  ctx.font = 'bold 17px Arial';
+  ctx.fillStyle = '#dbeafe';
+  ctx.fillText(label.slice(0, 24), 128, 74);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createSmartBoardTexture() {
+  const c = makeCanvas(512, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillStyle = '#0f766e';
+  ctx.fillRect(0, 0, 512, 36);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 18px Arial';
+  ctx.fillText('TATA ClassEdge • Interactive Smart Classroom', 16, 24);
+  ctx.fillStyle = '#1e293b';
+  ctx.font = 'bold 22px Arial';
+  ctx.fillText('Shiv Vani Model Sr. Sec. School', 24, 78);
+  ctx.fillStyle = '#334155';
+  ctx.font = '16px Arial';
+  ctx.fillText('• Digital Lesson Modules & 3D Simulations', 24, 118);
+  ctx.fillText('• CBSE NCERT Concept Explorer', 24, 148);
+  ctx.fillText('• Interactive Quiz & Smart Annotation', 24, 178);
+  ctx.fillStyle = '#2563eb';
+  ctx.fillRect(360, 72, 120, 110);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 16px Arial';
+  ctx.fillText('LIVE', 398, 124);
+  ctx.fillText('MODULE', 385, 146);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createUniformCheckTexture() {
+  const c = makeCanvas(128, 128);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#3c4a2e'; // olive green base
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillStyle = '#141812'; // black check lines
+  for (let i = 0; i < 128; i += 16) {
+    ctx.fillRect(i, 0, 3, 128);
+    ctx.fillRect(0, i, 128, 3);
+  }
+  ctx.fillStyle = 'rgba(130, 155, 100, 0.35)';
+  for (let i = 8; i < 128; i += 16) {
+    ctx.fillRect(i, 0, 2, 128);
+    ctx.fillRect(0, i, 128, 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 3);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createShirtStripeTexture() {
+  const c = makeCanvas(128, 128);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillStyle = '#cde8d3'; // subtle light-green vertical stripes
+  for (let i = 0; i < 128; i += 8) {
+    ctx.fillRect(i, 0, 2, 128);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createDropCeilingTexture() {
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 3;
+  for (let i = 0; i <= 4; i++) {
+    const p = i * 64;
+    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 256); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(256, p); ctx.stroke();
+  }
+  // LED panel in one tile
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(68, 68, 56, 56);
+  // AC vent in another tile
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(196, 196, 56, 56);
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(202, 202, 44, 44);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 5);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createMenuBoardTexture() {
+  const c = makeCanvas(512, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#14532d';
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.strokeStyle = '#fde047';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(6, 6, 500, 244);
+  ctx.fillStyle = '#fde047';
+  ctx.font = 'bold 28px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText('HEALTHY SCHOOL CANTEEN MENU', 256, 46);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '20px Arial';
+  ctx.textAlign = 'left';
+  ctx.fillText('• Fresh Seasonal Fruit Bowl ......... ₹30', 40, 95);
+  ctx.fillText('• Grilled Veg Sandwich .............. ₹35', 40, 132);
+  ctx.fillText('• Fresh Lime / Orange Juice ......... ₹25', 40, 169);
+  ctx.fillText('• Rajma Chawal / Idli Sambhar ....... ₹45', 40, 206);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createHouseBoardsTexture() {
+  const c = makeCanvas(512, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 512, 256);
+  const houses = [
+    { name: 'ARAVALI', color: '#dc2626', x: 16 },
+    { name: 'NILGIRI', color: '#16a34a', x: 138 },
+    { name: 'SHIVALIK', color: '#2563eb', x: 260 },
+    { name: 'VINDHYACHAL', color: '#eab308', x: 382 }
+  ];
+  for (const h of houses) {
+    ctx.fillStyle = h.color;
+    ctx.fillRect(h.x, 20, 114, 216);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(h.x, 20, 114, 216);
+    ctx.fillStyle = h.name === 'VINDHYACHAL' ? '#0f172a' : '#ffffff';
+    ctx.font = 'bold 15px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText(h.name, h.x + 57, 132);
+    ctx.font = '12px Arial';
+    ctx.fillText('HOUSE', h.x + 57, 155);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createMaterialLibrary() {
+  const breezewayTex = createBreezewayTileTexture();
+  const courtyardTex = createCourtyardPavingTexture();
+  const terracottaTex = createTerracottaTexture();
+  const graniteTex = createGraniteTexture();
+  const dropCeilingTex = createDropCeilingTexture();
+
+  return {
+    whiteConcrete: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.78 }),
+    whitePillar: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 }),
+    terracotta: new THREE.MeshStandardMaterial({ map: terracottaTex, roughness: 0.8 }),
+    terracottaSolid: new THREE.MeshStandardMaterial({ color: 0xa63a30, roughness: 0.8 }),
+    granite: new THREE.MeshStandardMaterial({ map: graniteTex, roughness: 0.45, metalness: 0.15 }),
+    courtyardFloor: new THREE.MeshStandardMaterial({ map: courtyardTex, roughness: 0.85 }),
+    breezewayFloor: new THREE.MeshStandardMaterial({ map: breezewayTex, roughness: 0.25, metalness: 0.1 }),
+    interiorFloor: new THREE.MeshStandardMaterial({ color: 0xdbe0e6, roughness: 0.6 }),
+    stairStep: new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.75 }),
+    darkGreyMetal: new THREE.MeshStandardMaterial({ color: 0x333942, roughness: 0.45, metalness: 0.55 }),
+    steelPipe: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.28, metalness: 0.8 }),
+    blueGlass: new THREE.MeshPhysicalMaterial({
+      color: 0x1e3a5f,
+      roughness: 0.12,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.68
+    }),
+    clearGlass: new THREE.MeshPhysicalMaterial({
+      color: 0xdbeafe,
+      roughness: 0.08,
+      transparent: true,
+      opacity: 0.38
+    }),
+    greenCanopy: new THREE.MeshPhysicalMaterial({
+      color: 0x22c55e,
+      roughness: 0.22,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide
+    }),
+    greenMetal: new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.4, metalness: 0.5 }),
+    woodDoor: new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.65 }),
+    woodStage: new THREE.MeshStandardMaterial({ color: 0x9c6b3b, roughness: 0.55 }),
+    deskWood: new THREE.MeshStandardMaterial({ color: 0xc2935b, roughness: 0.6 }),
+    deskFrame: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.5 }),
+    redChair: new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55 }),
+    blackLeather: new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.45 }),
+    blackCurtain: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.95, side: THREE.DoubleSide }),
+    marbleTrim: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35 }),
+    dropCeiling: new THREE.MeshStandardMaterial({ map: dropCeilingTex, roughness: 0.7 }),
+    smartBoard: new THREE.MeshStandardMaterial({ map: createSmartBoardTexture(), roughness: 0.35 }),
+    menuBoard: new THREE.MeshStandardMaterial({ map: createMenuBoardTexture(), roughness: 0.4 }),
+    houseBoard: new THREE.MeshStandardMaterial({ map: createHouseBoardsTexture(), roughness: 0.45 }),
+    emblem: new THREE.MeshStandardMaterial({ map: createEmblemTexture(), transparent: true, roughness: 0.35 }),
+    signboard: new THREE.MeshStandardMaterial({ map: createSignboardTexture(), roughness: 0.4 }),
+    busYellow: new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.38, metalness: 0.15 }),
+    foliageGreen: new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.85 }),
+    potTerracotta: new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.85 }),
+    asphalt: new THREE.MeshStandardMaterial({ color: 0x272a30, roughness: 0.9 }),
+    sidewalk: new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.88 }),
+    acWhite: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45 }),
+    cctvBlack: new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.35, metalness: 0.4 }),
+    cctvWhite: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 }),
+    binGreen: new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.5 }),
+    binBlue: new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.5 }),
+    porcelain: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 }),
+    screenGlow: new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      emissive: 0x1d4ed8,
+      emissiveIntensity: 0.45,
+      roughness: 0.25
+    })
+  };
+}
