@@ -27,6 +27,11 @@ export class MultiplayerClient {
 
     this.socket.on('player:joined', (p) => this.callbacks.onPlayerJoined?.(p));
     this.socket.on('player:moved', (p) => this.callbacks.onPlayerMoved?.(p));
+    this.socket.on('players:batch', (list) => {
+      for (const p of list) {
+        if (p.id !== this.selfId) this.callbacks.onPlayerMoved?.(p);
+      }
+    });
     this.socket.on('player:left', (d) => this.callbacks.onPlayerLeft?.(d));
     this.socket.on('door:updated', (d) => this.callbacks.onDoorUpdated?.(d));
     this.socket.on('seat:claimed', (d) => this.callbacks.onSeatClaimed?.(d));

@@ -17,11 +17,11 @@ import { TouchControls } from './controls/touchControls.js';
 
 // ==================== RENDERER ====================
 const canvas = document.getElementById('game-canvas');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.35));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 
@@ -37,7 +37,7 @@ scene.add(hemiLight);
 const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.45);
 sunLight.position.set(34, 52, 28);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.mapSize.set(1024, 1024);
 sunLight.shadow.camera.left = -45; sunLight.shadow.camera.right = 45;
 sunLight.shadow.camera.top = 45; sunLight.shadow.camera.bottom = -45;
 sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 140;
@@ -219,23 +219,29 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// ==================== MULTIPLAYER MOVE BROADCAST (throttled) ====================
+// ==================== MULTIPLAYER MOVE BROADCAST (delta-only @ 10Hz) ====================
 let lastMoveSend = 0;
-let lastAnimState = 'idle';
+let lastSentState = { x: NaN, y: NaN, z: NaN, yaw: NaN, anim: '', heldItem: '' };
 
 function maybebroadcastMove(now) {
-  if (!mp.connected || now - lastMoveSend < 50) return;
-  lastMoveSend = now;
+  if (!mp.connected || now - lastMoveSend < 100) return;
   const anim = controller.isMoving ? (controller.sprinting ? 'sprint' : 'walk') : (seatedSeat ? 'sit' : 'idle');
-  mp.sendMove({
-    x: controller.position.x,
-    y: controller.position.y,
-    z: controller.position.z,
-    yaw: controller.yaw,
-    anim,
-    heldItem: basketball.carrierId === 'local' ? 'basketball' : 'none'
-  });
-  lastAnimState = anim;
+  const yaw = controller.firstPerson ? controller.yaw : student.mesh.rotation.y;
+  const heldItem = basketball.carrierId === 'local' ? 'basketball' : 'none';
+
+  const moved =
+    Math.abs(controller.position.x - lastSentState.x) > 0.02 ||
+    Math.abs(controller.position.y - lastSentState.y) > 0.02 ||
+    Math.abs(controller.position.z - lastSentState.z) > 0.02 ||
+    Math.abs(yaw - lastSentState.yaw) > 0.02 ||
+    anim !== lastSentState.anim ||
+    heldItem !== lastSentState.heldItem;
+
+  if (!moved) return;
+
+  lastMoveSend = now;
+  lastSentState = { x: controller.position.x, y: controller.position.y, z: controller.position.z, yaw, anim, heldItem };
+  mp.sendMove(lastSentState);
 }
 
 // ==================== MAIN LOOP ====================
@@ -292,7 +298,7 @@ function animate(now) {
   touchControls.highlightInteract(!!nearestInteractable);
 
   if (hud) {
-    hud.update(controller.position, controller.yaw, controller.firstPerson, nearestInteractable, currentFps);
+    hud.update(controller.position, controller.yaw, controller.firstPerson, nearestInteractable, currentFps, remoteP.players);
   }
 
   renderer.render(scene, camera);

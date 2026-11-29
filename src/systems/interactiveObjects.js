@@ -186,27 +186,8 @@ export class Basketball {
   }
 }
 
-// Interior corridor point-lights for warmth
+// Lightweight warm interior fill (avoids expensive per-pixel PointLight shader passes)
 export function addInteriorLights(scene) {
-  const rooms = [
-    // Ground Floor corridors
-    { x: 0, y: 1.8, z: 0 },      // Courtyard center soft light
-    { x: -7.5, y: 1.8, z: 20.5 }, // Breezeway
-    // Auditorium (top floor)
-    { x: -2, y: 13.2, z: 20.5 },
-    { x: 6, y: 13.2, z: 20.5 },
-    // Science wing corridors
-    { x: -24, y: 9.0, z: 0 },
-    { x: 24, y: 9.0, z: 0 }
-  ];
-
-  for (const r of rooms) {
-    const light = new THREE.PointLight(0xfff4e6, 0.6, 14, 1.8);
-    light.position.set(r.x, r.y, r.z);
-    scene.add(light);
-  }
-
-  // Warm ambient fill inside (supplement exterior HemiLight for interior feel)
-  const warmAmbient = new THREE.AmbientLight(0xfff8e7, 0.18);
+  const warmAmbient = new THREE.AmbientLight(0xfff5e4, 0.25);
   scene.add(warmAmbient);
 }

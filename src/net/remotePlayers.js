@@ -126,19 +126,13 @@ export class RemotePlayers {
     const ctx = canvas.getContext('2d');
     const hc = HOUSE_COLORS[p.house] || 0x2563eb;
     const r = (hc >> 16) & 0xff, g = (hc >> 8) & 0xff, b = hc & 0xff;
-    ctx.fillStyle = `rgba(${r},${g},${b},0.88)`;
-    const roundRect2 = (cx, cy, w, h, rad) => {
-      cx.beginPath(); cx.moveTo(cy + rad, h < 0 ? cy + h : cy);
-      cx.roundRect?.(cx, cy, w, h, rad);
-      cx.fill();
-    };
-    ctx.beginPath(); ctx.roundRect?.(0, 0, 320, 80, 14); ctx.fill?.();
-    ctx.fillStyle = `rgba(${r},${g},${b},0.88)`;
-    ctx.fillRect(14, 0, 292, 80);
-    ctx.beginPath(); ctx.arc(14, 40, 14, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(306, 40, 14, 0, Math.PI * 2); ctx.fill();
-    ctx.fillRect(14, 0, 292, 80);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = `rgba(${r},${g},${b},0.9)`;
+    roundRect(ctx, 4, 4, 312, 72, 16);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 30px Arial';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -215,7 +209,7 @@ export class RemotePlayers {
       }
 
       // Bill-board label to face camera
-      parts.parts.label.lookAt(this.camera.position);
+      parts.label.lookAt(this.camera.position);
     }
   }
 }

@@ -174,25 +174,36 @@ export class CampusHUD {
     return { floor, zone, meta };
   }
 
-  update(pos, yaw, firstPerson, nearestInteractable, fps) {
+  update(pos, yaw, firstPerson, nearestInteractable, fps, remotePlayersMap) {
     const loc = this.detectLocation(pos);
-    this.floorEl.textContent = FLOOR_NAMES[loc.floor];
-    this.zoneEl.textContent = loc.zone;
-    this.metaEl.textContent = loc.meta;
-    this.camModeEl.textContent = firstPerson ? '1st Person (V)' : '3rd Person (V)';
-    this.fpsEl.textContent = `${fps} FPS`;
+    const floorTxt = FLOOR_NAMES[loc.floor];
+    const camTxt = firstPerson ? '1st Person (V)' : '3rd Person (V)';
+    const fpsTxt = `${fps} FPS`;
+
+    if (this._lastFloor !== floorTxt) { this.floorEl.textContent = floorTxt; this._lastFloor = floorTxt; }
+    if (this._lastZone !== loc.zone) { this.zoneEl.textContent = loc.zone; this._lastZone = loc.zone; }
+    if (this._lastMeta !== loc.meta) { this.metaEl.textContent = loc.meta; this._lastMeta = loc.meta; }
+    if (this._lastCam !== camTxt) { this.camModeEl.textContent = camTxt; this._lastCam = camTxt; }
+    if (this._lastFps !== fpsTxt) { this.fpsEl.textContent = fpsTxt; this._lastFps = fpsTxt; }
 
     if (nearestInteractable) {
-      this.promptLabelEl.textContent = nearestInteractable.label;
+      if (this._lastPrompt !== nearestInteractable.label) {
+        this.promptLabelEl.textContent = nearestInteractable.label;
+        this._lastPrompt = nearestInteractable.label;
+      }
       this.promptEl.classList.remove('hidden');
     } else {
       this.promptEl.classList.add('hidden');
     }
 
-    if (!this.minimapPanel.classList.contains('hidden')) this.drawMinimap(loc.floor, pos, yaw);
+    const now = performance.now();
+    if (!this.minimapPanel.classList.contains('hidden') && (!this._lastMapDraw || now - this._lastMapDraw > 100)) {
+      this._lastMapDraw = now;
+      this.drawMinimap(loc.floor, pos, yaw, remotePlayersMap);
+    }
   }
 
-  drawMinimap(floor, pos, yaw) {
+  drawMinimap(floor, pos, yaw, remotePlayersMap) {
     const ctx = this.mctx;
     const W = this.minimapCanvas.width, H = this.minimapCanvas.height;
     this.minimapTitle.textContent = `CAMPUS MAP — ${FLOOR_NAMES[floor].toUpperCase()}`;
@@ -215,6 +226,17 @@ export class CampusHUD {
     }
     const stl = toPx(14, 11.5), sbr = toPx(20, 17.5);
     ctx.fillStyle = '#f97316'; ctx.fillRect(stl.px, stl.py, sbr.px - stl.px, sbr.py - stl.py);
+
+    // Remote players on minimap
+    if (remotePlayersMap) {
+      for (const [, rp] of remotePlayersMap) {
+        const rpos = toPx(rp.current.x, rp.current.z);
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(rpos.px, rpos.py, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
 
     // Player
     const p = toPx(pos.x, pos.z);

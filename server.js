@@ -17,7 +17,12 @@ const io = new Server(server, {
   cors: {
     origin: '*',
     methods: ['GET', 'POST']
-  }
+  },
+  perMessageDeflate: false,
+  httpCompression: false,
+  pingInterval: 25000,
+  pingTimeout: 60000,
+  maxHttpBufferSize: 1e5
 });
 
 // Shared Campus World State
@@ -54,11 +59,20 @@ app.get('/health', (_req, res) => {
 // Serve built Vite dist/ in production (or when dist/ exists and NODE_ENV=production)
 const distDir = path.join(__dirname, 'dist');
 if (IS_PROD && fs.existsSync(distDir)) {
-  app.use(express.static(distDir));
+  app.use(express.static(distDir, { maxAge: '1d' }));
   app.get('*', (_req, res) => {
     res.sendFile(path.join(distDir, 'index.html'));
   });
 }
+
+// Track dirty player movements and batch-broadcast at 10 Hz to save 0.1 vCPU
+const dirtyPlayers = new Map();
+setInterval(() => {
+  if (dirtyPlayers.size === 0) return;
+  const batch = Array.from(dirtyPlayers.values());
+  dirtyPlayers.clear();
+  io.emit('players:batch', batch);
+}, 100);
 
 io.on('connection', (socket) => {
   socket.on('player:join', (profile) => {
@@ -104,13 +118,13 @@ io.on('connection', (socket) => {
   socket.on('player:move', (data) => {
     const p = worldState.players.get(socket.id);
     if (!p || !data) return;
-    p.x = Number(data.x) || 0;
-    p.y = Number(data.y) || 0;
-    p.z = Number(data.z) || 0;
-    p.yaw = Number(data.yaw) || 0;
+    p.x = Math.round((Number(data.x) || 0) * 100) / 100;
+    p.y = Math.round((Number(data.y) || 0) * 100) / 100;
+    p.z = Math.round((Number(data.z) || 0) * 100) / 100;
+    p.yaw = Math.round((Number(data.yaw) || 0) * 100) / 100;
     p.anim = String(data.anim || 'idle');
     p.heldItem = String(data.heldItem || 'none');
-    socket.broadcast.emit('player:moved', {
+    dirtyPlayers.set(socket.id, {
       id: socket.id,
       x: p.x,
       y: p.y,
