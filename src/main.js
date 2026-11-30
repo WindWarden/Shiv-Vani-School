@@ -220,6 +220,15 @@ teleportSelect.addEventListener('change', () => {
 // ==================== JOIN SCREEN ====================
 const joinOverlay = document.getElementById('join-overlay');
 let selectedHouse = 'aravali';
+let selectedGender = 'boy';
+
+document.querySelectorAll('.gender-btn').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.gender-btn').forEach((x) => x.classList.remove('active'));
+    b.classList.add('active');
+    selectedGender = b.dataset.gender;
+  });
+});
 
 document.querySelectorAll('.house-btn').forEach((b) => {
   b.addEventListener('click', () => {
@@ -232,21 +241,31 @@ document.querySelectorAll('.house-btn').forEach((b) => {
 document.getElementById('btn-enter').addEventListener('click', () => {
   const name = document.getElementById('join-name').value.trim() || 'Student';
   localPlayerName = name;
-  student.setHouse(selectedHouse);
+  student.setProfile(selectedHouse, selectedGender);
   joinOverlay.classList.add('hidden');
-  mp.connect({ name, house: selectedHouse });
+  mp.connect({ name, house: selectedHouse, gender: selectedGender });
   if (!isMobile) controller.lockPointer();
 });
 
 canvas.addEventListener('click', () => {
   if (!joinOverlay.classList.contains('hidden')) return;
+  if (document.activeElement?.tagName === 'INPUT') return;
   if (!hud.isModalOpen() && !volleyball.isTeamModalOpen() && !isMobile) controller.lockPointer();
 });
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+function handleViewportResize() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  if (w <= 0 || h <= 0) return;
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(w, h);
+}
+
+window.addEventListener('resize', handleViewportResize);
+window.addEventListener('orientationchange', () => {
+  handleViewportResize();
+  setTimeout(handleViewportResize, 120);
 });
 
 // ==================== MULTIPLAYER DELTA SYNC (15 Hz) ====================

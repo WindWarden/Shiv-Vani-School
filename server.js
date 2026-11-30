@@ -106,11 +106,13 @@ io.on('connection', (socket) => {
     const house = ['aravali', 'nilgiri', 'shivalik', 'vindhyachal'].includes(profile?.house)
       ? profile.house
       : 'aravali';
+    const gender = profile?.gender === 'girl' ? 'girl' : 'boy';
 
     const player = {
       id: socket.id,
       name: cleanName,
       house,
+      gender,
       x: -7.5, y: 0, z: 34.5, yaw: 0,
       anim: 'idle',
       seatId: null,

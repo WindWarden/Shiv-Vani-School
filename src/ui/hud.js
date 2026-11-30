@@ -37,7 +37,10 @@ export class CampusHUD {
     this.chatPanel = document.getElementById('chat-panel');
     this.chatMessages = document.getElementById('chat-messages');
     this.chatInput = document.getElementById('chat-input');
+    this.chatPreviewStack = document.getElementById('chat-preview-stack');
+    this.chatUnreadDot = document.getElementById('chat-unread-dot');
     this._chatOpen = false;
+    this._lastSentAt = 0;
 
     this.bindUI();
     this.renderDirectory();
@@ -50,10 +53,29 @@ export class CampusHUD {
     document.getElementById('minimap-minimize-btn').addEventListener('click', () => this.toggleMinimap(false));
     this.minimapOpenBtn.addEventListener('click', () => this.toggleMinimap(true));
 
-    document.getElementById('chat-send').addEventListener('click', () => this._sendChat());
+    // Prevent touch/pointer events inside chat from triggering canvas drag or closing mobile keyboard
+    for (const evt of ['touchstart', 'touchmove', 'touchend', 'pointerdown', 'mousedown']) {
+      this.chatPanel.addEventListener(evt, (e) => e.stopPropagation());
+    }
+
+    const sendBtn = document.getElementById('chat-send');
+    sendBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); // Prevent input blur before sending on mobile!
+      e.stopPropagation();
+      this._sendChat();
+    });
+    sendBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (Date.now() - this._lastSentAt > 150) this._sendChat();
+    });
+
     this.chatInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); this._sendChat(); }
-      e.stopPropagation(); // prevent WASD etc being eaten
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this._sendChat();
+      }
     });
 
     this.dirSearch.addEventListener('input', () => this.renderDirectory());
@@ -70,6 +92,7 @@ export class CampusHUD {
   _sendChat() {
     const text = this.chatInput.value.trim();
     if (!text) return;
+    this._lastSentAt = Date.now();
     this.chatInput.value = '';
     if (this._chatSendFn) this._chatSendFn(text);
   }
@@ -78,14 +101,38 @@ export class CampusHUD {
     const div = document.createElement('div');
     div.className = `chat-msg${msg.system ? ' system' : ''}`;
     if (msg.system) {
-      div.textContent = `ℹ️ ${msg.text}`;
+      div.textContent = msg.text;
     } else {
       const col = HOUSE_BADGE_COLORS[msg.house] || '#94a3b8';
-      div.innerHTML = `<span class="chat-name" style="color:${col}">${msg.name}</span>: ${msg.text}`;
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'chat-name';
+      nameSpan.style.color = col;
+      nameSpan.textContent = msg.name;
+      div.appendChild(nameSpan);
+      div.appendChild(document.createTextNode(`: ${msg.text}`));
+
+      // Floating preview below top-left Chat icon when chat is closed
+      if (!this._chatOpen && this.chatPreviewStack) {
+        this.chatUnreadDot?.classList.remove('hidden');
+        const pill = document.createElement('div');
+        pill.className = 'chat-preview-pill';
+        const pName = document.createElement('b');
+        pName.style.color = col;
+        pName.textContent = msg.name;
+        pill.appendChild(pName);
+        pill.appendChild(document.createTextNode(`: ${msg.text}`));
+        this.chatPreviewStack.appendChild(pill);
+        while (this.chatPreviewStack.children.length > 3) {
+          this.chatPreviewStack.removeChild(this.chatPreviewStack.firstChild);
+        }
+        setTimeout(() => {
+          pill.style.opacity = '0';
+          setTimeout(() => pill.remove(), 400);
+        }, 5000);
+      }
     }
     this.chatMessages.appendChild(div);
     this.chatMessages.scrollTop = this.chatMessages.scrollHeight;
-    // Keep at most 80 messages
     while (this.chatMessages.children.length > 80) {
       this.chatMessages.removeChild(this.chatMessages.firstChild);
     }
@@ -96,8 +143,10 @@ export class CampusHUD {
     this._chatOpen = show;
     this.chatPanel.classList.toggle('hidden', !show);
     if (show) {
+      this.chatUnreadDot?.classList.add('hidden');
+      if (this.chatPreviewStack) this.chatPreviewStack.innerHTML = '';
       document.exitPointerLock?.();
-      this.chatInput.focus();
+      setTimeout(() => this.chatInput.focus(), 30);
     }
   }
 

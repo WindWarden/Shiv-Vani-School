@@ -13,10 +13,14 @@ function getShared() {
   if (shared) return shared;
   shared = {
     geo: {
-      torso: new THREE.BoxGeometry(0.38, 0.48, 0.21),
+      torsoBoy: new THREE.BoxGeometry(0.38, 0.48, 0.21),
+      torsoGirl: new THREE.BoxGeometry(0.32, 0.44, 0.19),
+      skirt: new THREE.CylinderGeometry(0.155, 0.24, 0.31, 14),
       neck: new THREE.CylinderGeometry(0.055, 0.065, 0.1, 8),
       head: new THREE.SphereGeometry(0.145, 14, 12),
       hairTop: new THREE.SphereGeometry(0.152, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      ponytail: new THREE.CylinderGeometry(0.055, 0.035, 0.32, 8),
+      hairBack: new THREE.BoxGeometry(0.24, 0.24, 0.08),
       eyeWhite: new THREE.SphereGeometry(0.024, 8, 8),
       eyePupil: new THREE.SphereGeometry(0.014, 6, 6),
       tie: new THREE.BoxGeometry(0.065, 0.3, 0.025),
@@ -26,15 +30,19 @@ function getShared() {
       sleeve: new THREE.BoxGeometry(0.12, 0.2, 0.12),
       forearm: new THREE.CylinderGeometry(0.045, 0.04, 0.24, 8),
       hand: new THREE.SphereGeometry(0.046, 8, 8),
-      leg: new THREE.BoxGeometry(0.145, 0.66, 0.155),
+      legBoy: new THREE.BoxGeometry(0.145, 0.66, 0.155),
+      legGirlUpper: new THREE.CylinderGeometry(0.056, 0.048, 0.34, 8),
+      sockGirl: new THREE.CylinderGeometry(0.05, 0.045, 0.34, 8),
       shoe: new THREE.BoxGeometry(0.155, 0.095, 0.23)
     },
     mat: {
       shirt: new THREE.MeshStandardMaterial({ map: createShirtStripeTexture(), roughness: 0.65 }),
+      shirtWhite: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 }),
       trouser: new THREE.MeshStandardMaterial({ map: createUniformCheckTexture(), roughness: 0.78 }),
       skin: new THREE.MeshStandardMaterial({ color: 0xd99b72, roughness: 0.62 }),
       hair: new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 }),
       shoe: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4 }),
+      sock: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.7 }),
       tie: new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.55 }),
       belt: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45 }),
       buckle: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8, roughness: 0.25 }),
@@ -45,28 +53,39 @@ function getShared() {
   return shared;
 }
 
-export function createStylizedStudent(house = 'aravali') {
+export function createStylizedStudent(house = 'aravali', gender = 'boy') {
   const s = getShared();
+  const isGirl = gender === 'girl';
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
 
-  // Torso
-  const torso = new THREE.Mesh(s.geo.torso, s.mat.shirt);
+  // Torso (fitted white collared shirt for girl, striped shirt for boy)
+  const torso = new THREE.Mesh(isGirl ? s.geo.torsoGirl : s.geo.torsoBoy, isGirl ? s.mat.shirtWhite : s.mat.shirt);
   torso.position.y = 1.05;
   torso.castShadow = true;
   body.add(torso);
 
+  // Pleated check mini skirt for Girl
+  if (isGirl) {
+    const skirt = new THREE.Mesh(s.geo.skirt, s.mat.trouser);
+    skirt.position.y = 0.73;
+    skirt.castShadow = true;
+    body.add(skirt);
+  }
+
   // Tie, Belt, Buckle, House Badge
+  const zFront = isGirl ? -0.10 : -0.11;
   const tie = new THREE.Mesh(s.geo.tie, s.mat.tie);
-  tie.position.set(0, 1.09, -0.11);
+  tie.position.set(0, 1.09, zFront);
   const belt = new THREE.Mesh(s.geo.belt, s.mat.belt);
-  belt.position.y = 0.81;
+  belt.position.y = 0.82;
+  if (isGirl) belt.scale.set(0.86, 1, 0.9);
   const buckle = new THREE.Mesh(s.geo.buckle, s.mat.buckle);
-  buckle.position.set(0, 0.81, -0.115);
+  buckle.position.set(0, 0.82, zFront - 0.005);
   const badgeMat = new THREE.MeshStandardMaterial({ color: HOUSE_COLORS[house] || 0xdc2626, roughness: 0.45 });
   const badge = new THREE.Mesh(s.geo.badge, badgeMat);
-  badge.position.set(0.11, 1.18, -0.11);
+  badge.position.set(0.095, 1.18, zFront);
   body.add(tie, belt, buckle, badge);
 
   // Neck & Head
@@ -81,6 +100,16 @@ export function createStylizedStudent(house = 'aravali') {
   hair.rotation.x = 0.15;
   headGroup.add(head, hair);
 
+  if (isGirl) {
+    // Long back hair & ponytail
+    const hBack = new THREE.Mesh(s.geo.hairBack, s.mat.hair);
+    hBack.position.set(0, -0.05, 0.11);
+    const pony = new THREE.Mesh(s.geo.ponytail, s.mat.hair);
+    pony.position.set(0, -0.12, 0.17);
+    pony.rotation.x = 0.25;
+    headGroup.add(hBack, pony);
+  }
+
   // Eyes (facing -Z forward)
   for (const ex of [-0.048, 0.048]) {
     const ew = new THREE.Mesh(s.geo.eyeWhite, s.mat.eyeWhite);
@@ -92,10 +121,11 @@ export function createStylizedStudent(house = 'aravali') {
   body.add(neck, headGroup);
 
   // Articulated Arms
+  const armX = isGirl ? 0.22 : 0.26;
   const makeArm = (x) => {
     const pivot = new THREE.Group();
-    pivot.position.set(x, 1.26, 0);
-    const sleeve = new THREE.Mesh(s.geo.sleeve, s.mat.shirt);
+    pivot.position.set(x, 1.25, 0);
+    const sleeve = new THREE.Mesh(s.geo.sleeve, isGirl ? s.mat.shirtWhite : s.mat.shirt);
     sleeve.position.y = -0.1;
     const arm = new THREE.Mesh(s.geo.forearm, s.mat.skin);
     arm.position.y = -0.3;
@@ -105,24 +135,34 @@ export function createStylizedStudent(house = 'aravali') {
     body.add(pivot);
     return pivot;
   };
-  const armL = makeArm(-0.26);
-  const armR = makeArm(0.26);
+  const armL = makeArm(-armX);
+  const armR = makeArm(armX);
 
-  // Articulated Legs
+  // Articulated Legs (Girl: bare thigh + knee-high white socks + shoes; Boy: check trousers + shoes)
   const makeLeg = (x) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, 0.78, 0);
-    const leg = new THREE.Mesh(s.geo.leg, s.mat.trouser);
-    leg.position.y = -0.33;
-    leg.castShadow = true;
+    if (isGirl) {
+      const upper = new THREE.Mesh(s.geo.legGirlUpper, s.mat.skin);
+      upper.position.y = -0.17;
+      const sock = new THREE.Mesh(s.geo.sockGirl, s.mat.sock);
+      sock.position.y = -0.50;
+      sock.castShadow = true;
+      pivot.add(upper, sock);
+    } else {
+      const leg = new THREE.Mesh(s.geo.legBoy, s.mat.trouser);
+      leg.position.y = -0.33;
+      leg.castShadow = true;
+      pivot.add(leg);
+    }
     const shoe = new THREE.Mesh(s.geo.shoe, s.mat.shoe);
     shoe.position.set(0, -0.69, -0.035);
-    pivot.add(leg, shoe);
+    pivot.add(shoe);
     body.add(pivot);
     return pivot;
   };
-  const legL = makeLeg(-0.1);
-  const legR = makeLeg(0.1);
+  const legL = makeLeg(-0.095);
+  const legR = makeLeg(0.095);
 
   // Overhead Chat Bubble Sprite
   const bubbleCanvas = document.createElement('canvas');
@@ -154,7 +194,6 @@ export function createStylizedStudent(house = 'aravali') {
     ctx.lineWidth = 4;
     ctx.stroke();
 
-    // Speech pointer tail
     ctx.beginPath();
     ctx.moveTo(178, 88);
     ctx.lineTo(192, 106);
@@ -166,8 +205,7 @@ export function createStylizedStudent(house = 'aravali') {
     ctx.font = 'bold 24px Arial';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const clean = String(text || '').slice(0, 32);
-    ctx.fillText(clean, 192, 47);
+    ctx.fillText(String(text || '').slice(0, 32), 192, 47);
 
     bubbleTex.needsUpdate = true;
     bubbleTimer = 5.5;
@@ -180,7 +218,6 @@ export function createStylizedStudent(house = 'aravali') {
   };
 
   const updateAnim = (dt, animState = 'idle', timeSec = 0) => {
-    // Bubble fade-out
     if (bubbleTimer > 0) {
       bubbleTimer -= dt;
       if (bubbleTimer <= 0) {
@@ -221,7 +258,6 @@ export function createStylizedStudent(house = 'aravali') {
       armL.rotation.x = -swing * 0.85;
       armR.rotation.x = hitTimer > 0 ? -1.4 : swing * 0.85;
     } else {
-      // Idle breathing
       body.rotation.x *= 0.82;
       const breath = Math.sin(timeSec * 2.2) * 0.03;
       legL.rotation.x *= 0.8;

@@ -41,7 +41,7 @@ export class RemotePlayers {
 
   add(p) {
     if (this.players.has(p.id)) return;
-    const char = createStylizedStudent(p.house);
+    const char = createStylizedStudent(p.house, p.gender || 'boy');
     char.root.name = `RemotePlayer_${p.id}`;
     char.root.position.set(p.x || 0, p.y || 0, p.z || 0);
 

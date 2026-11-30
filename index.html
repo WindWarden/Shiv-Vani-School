@@ -20,6 +20,11 @@
           <p class="join-subtitle">Multiplayer 3D Campus — Mahavir Enclave, New Delhi</p>
           <div class="join-form">
             <input id="join-name" type="text" maxlength="18" placeholder="Your Name (e.g. Aryan)" autocomplete="off" />
+            <label class="form-label">Choose Gender:</label>
+            <div class="gender-picker">
+              <button type="button" class="gender-btn active" data-gender="boy">👦 Boy</button>
+              <button type="button" class="gender-btn" data-gender="girl">👧 Girl</button>
+            </div>
             <label class="form-label">Select Your House:</label>
             <div class="house-picker">
               <button class="house-btn active" data-house="aravali" style="--hc:#dc2626">Aravali</button>
@@ -36,8 +41,9 @@
       <!-- ======= TOP-LEFT ROBLOX-STYLE BAR & LOCATION ======= -->
       <div id="hud-top-left">
         <div class="roblox-bar">
-          <button id="btn-chat-toggle" class="icon-fab" title="Chat (T)">
+          <button id="btn-chat-toggle" class="icon-fab" title="Chat (T)" style="position:relative;">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span id="chat-unread-dot" class="unread-dot hidden"></span>
           </button>
           <button id="btn-phone-toggle" class="icon-fab" title="Smartphone (P)">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12" y2="18.01"/></svg>
@@ -47,6 +53,7 @@
           </button>
           <span id="hud-players" class="pill players-pill">1 Online</span>
         </div>
+        <div id="chat-preview-stack" class="chat-preview-stack"></div>
         <div class="hud-panel location-card">
           <div class="location-bar">
             <span id="hud-floor" class="pill floor-pill">Ground Floor</span>

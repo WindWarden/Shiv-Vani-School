@@ -1,16 +1,24 @@
+import * as THREE from 'three';
 import { createStylizedStudent, HOUSE_COLORS } from './stylizedCharacter.js';
 
-export function createStudentCharacter(house = 'aravali') {
-  const char = createStylizedStudent(house);
+export function createStudentCharacter(house = 'aravali', gender = 'boy') {
+  const wrapper = new THREE.Group();
+  let char = createStylizedStudent(house, gender);
+  wrapper.add(char.root);
   let elapsed = 0;
 
   return {
-    mesh: char.root,
+    mesh: wrapper,
+    setProfile: (newHouse, newGender) => {
+      wrapper.remove(char.root);
+      char = createStylizedStudent(newHouse, newGender);
+      wrapper.add(char.root);
+    },
     setHouse: (h) => {
       char.badgeMat.color.setHex(HOUSE_COLORS[h] || 0xdc2626);
     },
-    showChatBubble: char.showChatBubble,
-    triggerHitAnim: char.triggerHitAnim,
+    showChatBubble: (t) => char.showChatBubble(t),
+    triggerHitAnim: () => char.triggerHitAnim(),
     animate: (dt, speedRatio, stateOverride = null) => {
       elapsed += dt;
       let state = stateOverride;

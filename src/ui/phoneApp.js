@@ -47,6 +47,16 @@ export class InGamePhone {
     document.getElementById('app-gfx').addEventListener('click', () => this.showApp('graphics'));
 
     document.getElementById('phone-shutter').addEventListener('click', () => this._capturePhoto());
+    this.photoDownload.addEventListener('click', async (e) => {
+      if (!this._lastBlob) return;
+      const file = new File([this._lastBlob], `shiv-vani-${Date.now()}.png`, { type: 'image/png' });
+      if (navigator.canShare?.({ files: [file] })) {
+        e.preventDefault();
+        try {
+          await navigator.share({ files: [file], title: 'Shiv Vani 3D Photo' });
+        } catch {}
+      }
+    });
 
     document.querySelectorAll('.gfx-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -71,11 +81,27 @@ export class InGamePhone {
   }
 
   _capturePhoto() {
-    const url = this.camCanvas.toDataURL('image/png');
-    this.photoPreview.src = url;
-    this.photoPreview.classList.remove('hidden');
-    this.photoDownload.href = url;
-    this.photoDownload.classList.remove('hidden');
+    this.camCanvas.toBlob((blob) => {
+      if (!blob) return;
+      if (this._lastObjUrl) URL.revokeObjectURL(this._lastObjUrl);
+      this._lastBlob = blob;
+      const objUrl = URL.createObjectURL(blob);
+      this._lastObjUrl = objUrl;
+
+      this.photoPreview.src = objUrl;
+      this.photoPreview.classList.remove('hidden');
+      this.photoDownload.href = objUrl;
+      this.photoDownload.download = `shiv-vani-${Date.now()}.png`;
+      this.photoDownload.classList.remove('hidden');
+
+      // Auto-trigger download so PC & Android save directly to Downloads/Gallery
+      const a = document.createElement('a');
+      a.href = objUrl;
+      a.download = `shiv-vani-${Date.now()}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }, 'image/png');
   }
 
   updateCameraFeed(nowMs, playerPos, yaw, pitch, studentMesh) {
