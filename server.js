@@ -41,11 +41,14 @@ const worldState = {
     score: 0
   },
   volleyball: {
-    x: -4.5, y: 2.5, z: -3.5,
+    x: -4.5, y: 0.21, z: -3.5,
     vx: 0, vy: 0, vz: 0,
     active: false,
+    matchRunning: false,
     scoreA: 0,
-    scoreB: 0
+    scoreB: 0,
+    teamA: [null, null, null, null, null],
+    teamB: [null, null, null, null, null]
   }
 };
 
@@ -225,10 +228,55 @@ io.on('connection', (socket) => {
       vy: Number(vb.vy) || 0,
       vz: Number(vb.vz) || 0,
       active: Boolean(vb.active),
+      matchRunning: typeof vb.matchRunning === 'boolean' ? vb.matchRunning : worldState.volleyball.matchRunning,
       scoreA: typeof vb.scoreA === 'number' ? vb.scoreA : worldState.volleyball.scoreA,
       scoreB: typeof vb.scoreB === 'number' ? vb.scoreB : worldState.volleyball.scoreB
     });
     socket.broadcast.emit('volleyball:updated', worldState.volleyball);
+  });
+
+  socket.on('volleyball:team', (act) => {
+    const vb = worldState.volleyball;
+    const p = worldState.players.get(socket.id);
+    if (!act || !p) return;
+
+    const clearPlayerFromSlots = (pid) => {
+      for (let i = 0; i < 5; i++) {
+        if (vb.teamA[i]?.id === pid) vb.teamA[i] = null;
+        if (vb.teamB[i]?.id === pid) vb.teamB[i] = null;
+      }
+    };
+
+    if (act.action === 'join' && (act.team === 'A' || act.team === 'B') && act.slot >= 0 && act.slot < 5) {
+      const arr = act.team === 'A' ? vb.teamA : vb.teamB;
+      if (!arr[act.slot]) {
+        clearPlayerFromSlots(socket.id);
+        arr[act.slot] = { type: 'player', id: socket.id, name: p.name };
+      }
+    } else if (act.action === 'leave') {
+      clearPlayerFromSlots(socket.id);
+    } else if (act.action === 'addAI' && (act.team === 'A' || act.team === 'B') && act.slot >= 0 && act.slot < 5) {
+      const arr = act.team === 'A' ? vb.teamA : vb.teamB;
+      if (!arr[act.slot]) {
+        arr[act.slot] = { type: 'ai', name: `AI ${act.team}${act.slot + 1}` };
+      }
+    } else if (act.action === 'clearAI') {
+      for (let i = 0; i < 5; i++) {
+        if (vb.teamA[i]?.type === 'ai') vb.teamA[i] = null;
+        if (vb.teamB[i]?.type === 'ai') vb.teamB[i] = null;
+      }
+    } else if (act.action === 'start') {
+      vb.matchRunning = true;
+      vb.active = true;
+      vb.x = -8.5; vb.y = 1.4; vb.z = -3.5;
+      vb.vx = 5.5; vb.vy = 5.2; vb.vz = 0;
+    } else if (act.action === 'stop') {
+      vb.matchRunning = false;
+      vb.active = false;
+      vb.x = -4.5; vb.y = 0.21; vb.z = -3.5;
+      vb.vx = 0; vb.vy = 0; vb.vz = 0;
+    }
+    io.emit('volleyball:updated', vb);
   });
 
   socket.on('chat:send', ({ text }) => {
@@ -254,6 +302,12 @@ io.on('connection', (socket) => {
         worldState.basketball.y = 0.22;
         io.emit('basketball:updated', worldState.basketball);
       }
+      let vbChanged = false;
+      for (let i = 0; i < 5; i++) {
+        if (worldState.volleyball.teamA[i]?.id === socket.id) { worldState.volleyball.teamA[i] = null; vbChanged = true; }
+        if (worldState.volleyball.teamB[i]?.id === socket.id) { worldState.volleyball.teamB[i] = null; vbChanged = true; }
+      }
+      if (vbChanged) io.emit('volleyball:updated', worldState.volleyball);
       worldState.players.delete(socket.id);
       io.emit('player:left', { id: socket.id });
       io.emit('visitors:updated', getVisitorPayload());

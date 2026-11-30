@@ -11,9 +11,9 @@ export class InGamePhone {
 
     this.isOpen = false;
     this.activeApp = 'home'; // 'home' | 'camera' | 'graphics'
+    this.isFrontCam = false; // false = Back Camera, true = Front Selfie Camera
     this._lastCamRender = 0;
 
-    // Secondary camera & render target (220x300, only rendered when Camera app is open @ 15 FPS)
     this.camW = 220;
     this.camH = 300;
     this.phoneCam = new THREE.PerspectiveCamera(62, this.camW / this.camH, 0.15, 160);
@@ -36,11 +36,14 @@ export class InGamePhone {
 
     document.getElementById('phone-close-btn').addEventListener('click', () => this.toggle(false));
     document.getElementById('phone-home-btn').addEventListener('click', () => this.showApp('home'));
+    document.getElementById('phone-flip-cam')?.addEventListener('click', () => {
+      this.isFrontCam = !this.isFrontCam;
+    });
 
     document.getElementById('app-camera').addEventListener('click', () => this.showApp('camera'));
-    document.getElementById('app-map').addEventListener('click', () => { this.toggle(false); this.onOpenMap?.(); });
-    document.getElementById('app-dir').addEventListener('click', () => { this.toggle(false); this.onOpenDirectory?.(); });
-    document.getElementById('app-chat').addEventListener('click', () => { this.toggle(false); this.onOpenChat?.(); });
+    document.getElementById('app-map').addEventListener('click', () => { this.onOpenMap?.(); });
+    document.getElementById('app-dir').addEventListener('click', () => { this.onOpenDirectory?.(); });
+    document.getElementById('app-chat').addEventListener('click', () => { this.onOpenChat?.(); });
     document.getElementById('app-gfx').addEventListener('click', () => this.showApp('graphics'));
 
     document.getElementById('phone-shutter').addEventListener('click', () => this._capturePhoto());
@@ -57,9 +60,7 @@ export class InGamePhone {
   toggle(force) {
     this.isOpen = force !== undefined ? force : !this.isOpen;
     this.overlay.classList.toggle('hidden', !this.isOpen);
-    if (this.isOpen) {
-      document.exitPointerLock?.();
-    }
+    // Do NOT exit pointer lock or freeze movement — player moves freely while phone is open!
   }
 
   showApp(app) {
@@ -77,31 +78,44 @@ export class InGamePhone {
     this.photoDownload.classList.remove('hidden');
   }
 
-  updateCameraFeed(nowMs, playerPos, yaw, pitch) {
+  updateCameraFeed(nowMs, playerPos, yaw, pitch, studentMesh) {
     if (!this.isOpen || this.activeApp !== 'camera') return;
     if (nowMs - this._lastCamRender < 66) return; // ~15 FPS throttle
     this._lastCamRender = nowMs;
 
-    // Position secondary camera at student eye level looking ahead
-    this.phoneCam.position.set(
-      playerPos.x - Math.sin(yaw) * 0.35,
-      playerPos.y + 1.5,
-      playerPos.z - Math.cos(yaw) * 0.35
-    );
-    const target = new THREE.Vector3(
-      this.phoneCam.position.x - Math.sin(yaw) * Math.cos(pitch) * 5,
-      this.phoneCam.position.y + Math.sin(pitch) * 5,
-      this.phoneCam.position.z - Math.cos(yaw) * Math.cos(pitch) * 5
-    );
-    this.phoneCam.lookAt(target);
+    const prevVis = studentMesh ? studentMesh.visible : true;
+    if (this.isFrontCam) {
+      // Front Selfie Camera: positioned ~1.85m in front of player looking back at their 3D character
+      const charYaw = studentMesh ? studentMesh.rotation.y : yaw;
+      this.phoneCam.position.set(
+        playerPos.x - Math.sin(charYaw) * 1.85,
+        playerPos.y + 1.55,
+        playerPos.z - Math.cos(charYaw) * 1.85
+      );
+      this.phoneCam.lookAt(playerPos.x, playerPos.y + 1.25, playerPos.z);
+      if (studentMesh) studentMesh.visible = true;
+    } else {
+      // Back Camera: forward view from player eye level
+      this.phoneCam.position.set(
+        playerPos.x - Math.sin(yaw) * 0.35,
+        playerPos.y + 1.5,
+        playerPos.z - Math.cos(yaw) * 0.35
+      );
+      const target = new THREE.Vector3(
+        this.phoneCam.position.x - Math.sin(yaw) * Math.cos(pitch) * 5,
+        this.phoneCam.position.y + Math.sin(pitch) * 5,
+        this.phoneCam.position.z - Math.cos(yaw) * Math.cos(pitch) * 5
+      );
+      this.phoneCam.lookAt(target);
+    }
 
     const prevTarget = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(this.rt);
     this.renderer.render(this.scene, this.phoneCam);
     this.renderer.readRenderTargetPixels(this.rt, 0, 0, this.camW, this.camH, this._pixelBuf);
     this.renderer.setRenderTarget(prevTarget);
+    if (studentMesh) studentMesh.visible = prevVis;
 
-    // Flip Y from WebGL buffer into 2D ImageData
     const dst = this.imgData.data;
     const src = this._pixelBuf;
     const w = this.camW;

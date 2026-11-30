@@ -154,6 +154,7 @@
               <canvas id="phone-cam-canvas" width="220" height="300"></canvas>
               <div class="cam-controls">
                 <img id="phone-photo-preview" class="hidden" alt="Shot" />
+                <button id="phone-flip-cam" class="flip-cam-btn" title="Flip Front/Back Camera">🔄</button>
                 <button id="phone-shutter" class="shutter-btn" title="Take Photo"></button>
                 <a id="phone-photo-download" class="hidden download-pill" download="shiv-vani-photo.png">Save</a>
               </div>
@@ -206,6 +207,34 @@
             </div>
           </div>
           <div id="dir-list" class="dir-list"></div>
+        </div>
+      </div>
+
+      <!-- ======= VOLLEYBALL 5v5 TEAM MANAGEMENT MODAL ======= -->
+      <div id="vb-modal" class="modal hidden">
+        <div class="modal-card directory-card">
+          <div class="modal-header">
+            <div>
+              <div class="modal-tag">5v5 VOLLEYBALL COURT • <span id="vb-match-status">IDLE</span></div>
+              <h2>Team Management &amp; Match Control</h2>
+            </div>
+            <button id="vb-close" class="btn-close">✕</button>
+          </div>
+          <div class="vb-controls-bar">
+            <button id="vb-start" class="action-btn" style="background:#16a34a;">▶ Start Match</button>
+            <button id="vb-stop" class="action-btn" style="background:#dc2626;">■ Stop Match</button>
+            <button id="vb-clear-ai" class="action-btn secondary">Clear AI Bots</button>
+          </div>
+          <div class="vb-teams-grid">
+            <div class="vb-team-col">
+              <h3 style="color:#ef4444;">Team A (Red — West)</h3>
+              <div id="vb-team-a"></div>
+            </div>
+            <div class="vb-team-col">
+              <h3 style="color:#3b82f6;">Team B (Blue — East)</h3>
+              <div id="vb-team-b"></div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

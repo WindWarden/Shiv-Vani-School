@@ -58,5 +58,6 @@ export class MultiplayerClient {
   sendAuditoriumUpdate(patch) { this.emit('auditorium:update', patch); }
   sendBasketballUpdate(ball) { this.emit('basketball:update', ball); }
   sendVolleyballUpdate(vb) { this.emit('volleyball:update', vb); }
+  sendVolleyballTeam(act) { this.emit('volleyball:team', act); }
   sendChat(text) { this.emit('chat:send', { text }); }
 }

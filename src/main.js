@@ -107,14 +107,14 @@ const mp = new MultiplayerClient({
 });
 
 const basketball = new Basketball(scene, physics, matLib, audio, (st) => mp.sendBasketballUpdate(st));
-const volleyball = new VolleyballSystem(
-  scene,
-  physics,
-  matLib,
-  audio,
-  (st) => mp.sendVolleyballUpdate(st),
-  () => student.triggerHitAnim()
-);
+let localPlayerName = 'You';
+const volleyball = new VolleyballSystem(scene, physics, matLib, audio, {
+  onStateChange: (st) => mp.sendVolleyballUpdate(st),
+  onTeamAction: (act) => mp.sendVolleyballTeam(act),
+  onLocalHit: () => student.triggerHitAnim(),
+  getSelfId: () => mp.selfId || 'local',
+  getSelfName: () => localPlayerName
+});
 const stageBoard = new StageVisitorBoard(scene, physics, onInteractModal);
 
 // ==================== SEAT SYSTEM ====================
@@ -231,6 +231,7 @@ document.querySelectorAll('.house-btn').forEach((b) => {
 
 document.getElementById('btn-enter').addEventListener('click', () => {
   const name = document.getElementById('join-name').value.trim() || 'Student';
+  localPlayerName = name;
   student.setHouse(selectedHouse);
   joinOverlay.classList.add('hidden');
   mp.connect({ name, house: selectedHouse });
@@ -239,7 +240,7 @@ document.getElementById('btn-enter').addEventListener('click', () => {
 
 canvas.addEventListener('click', () => {
   if (!joinOverlay.classList.contains('hidden')) return;
-  if (!hud.isModalOpen() && !phone.isOpen && !isMobile) controller.lockPointer();
+  if (!hud.isModalOpen() && !volleyball.isTeamModalOpen() && !isMobile) controller.lockPointer();
 });
 
 window.addEventListener('resize', () => {
@@ -301,7 +302,7 @@ function animate(now) {
     }
   }
 
-  const blockingModal = hud.isModalOpen() || phone.isOpen || !joinOverlay.classList.contains('hidden');
+  const blockingModal = hud.isModalOpen() || volleyball.isTeamModalOpen() || !joinOverlay.classList.contains('hidden');
   controller.paused = blockingModal;
   if (!seatedSeat) {
     controller.update(dt);
@@ -317,7 +318,7 @@ function animate(now) {
     document.getElementById('hud-held-item').classList.add('hidden');
   }
 
-  volleyball.tick(dt, controller.position, remoteP.players);
+  volleyball.tick(dt);
   updateFans(now * 0.001);
   remoteP.tick(dt);
   maybeBroadcastMove(now);
@@ -326,7 +327,7 @@ function animate(now) {
   touchControls.highlightInteract(!!nearestInteractable);
 
   hud.update(controller.position, controller.yaw, controller.firstPerson, nearestInteractable, currentFps, remoteP.players);
-  phone.updateCameraFeed(now, controller.position, controller.yaw, controller.pitch);
+  phone.updateCameraFeed(now, controller.position, controller.yaw, controller.pitch, student.mesh);
 
   renderer.render(scene, camera);
 }
