@@ -370,6 +370,67 @@ export function createHouseBoardsTexture() {
   return tex;
 }
 
+export function createWashroomSignTexture(gender) {
+  const c = makeCanvas(320, 128);
+  const ctx = c.getContext('2d');
+  const isGirls = gender === 'girls';
+  ctx.fillStyle = isGirls ? '#9d174d' : '#1e40af';
+  ctx.fillRect(0, 0, 320, 128);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(5, 5, 310, 118);
+
+  // Gender icon circle
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(54, 64, 32, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = isGirls ? '#9d174d' : '#1e40af';
+  ctx.font = 'bold 34px Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(isGirls ? '♀' : '♂', 54, 66);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 24px Arial';
+  ctx.textAlign = 'left';
+  ctx.fillText(isGirls ? "GIRLS'" : "BOYS'", 102, 46);
+  ctx.font = 'bold 22px Arial';
+  ctx.fillText('WASHROOM', 102, 82);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createDirectionSignTexture(title, lines) {
+  const c = makeCanvas(512, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillStyle = '#1d4ed8';
+  ctx.fillRect(0, 0, 512, 52);
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(4, 4, 504, 248);
+
+  ctx.fillStyle = '#fde047';
+  ctx.font = 'bold 24px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(title, 256, 35);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 22px Arial';
+  ctx.textAlign = 'left';
+  lines.forEach((line, i) => {
+    ctx.fillText(line, 24, 92 + i * 38);
+  });
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function createMaterialLibrary() {
   const breezewayTex = createBreezewayTileTexture();
   const courtyardTex = createCourtyardPavingTexture();

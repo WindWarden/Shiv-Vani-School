@@ -7,7 +7,7 @@ import {
   WALL_HEIGHT,
   getDoorPosition
 } from './campusData.js';
-import { createPlaqueTexture } from './materials.js';
+import { createPlaqueTexture, createWashroomSignTexture, createDirectionSignTexture } from './materials.js';
 
 function addBox(parent, w, h, d, x, y, z, mat, castShadow = true, receiveShadow = true) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -285,6 +285,40 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
   buildSwitchbackStaircase(group, { x1: 14.0, z1: 11.5, x2: 20.0, z2: 17.5 }, matLib, physics, true);
   buildSwitchbackStaircase(group, { x1: -23.5, z1: -21.5, x2: -17.0, z2: -15.0 }, matLib, physics, false);
 
+  // Directional Landmark Signboards at Staircase Landings (Floors 0–3)
+  const seSignTex = createDirectionSignTexture('LANDMARKS — SE TOWER', [
+    '↑ Auditorium (Top Floor 3)',
+    '← Assembly Stage & Sports',
+    '→ Boys & Girls Washrooms',
+    '↓ Admin, Principal & Staff (G)'
+  ]);
+  const nwSignTex = createDirectionSignTexture('LANDMARKS — NW WING', [
+    '1F: Computer Labs 1–2, Math/Geo',
+    '2F: Comp 3–4, Physics & Chem',
+    'G: Junior Library & Cafeteria',
+    '3F: Class XII Senior Wing'
+  ]);
+  const dirBoardGeo = new THREE.PlaneGeometry(1.7, 0.85);
+  const seSignMat = new THREE.MeshBasicMaterial({ map: seSignTex });
+  const nwSignMat = new THREE.MeshBasicMaterial({ map: nwSignTex });
+  for (let f = 0; f < 4; f++) {
+    const fy = FLOOR_Y[f];
+    const s1 = new THREE.Mesh(dirBoardGeo, seSignMat);
+    s1.position.set(16.9, fy + 2.3, 17.36);
+    s1.rotation.y = Math.PI;
+    group.add(s1);
+
+    const s2 = new THREE.Mesh(dirBoardGeo, nwSignMat);
+    s2.position.set(-20.2, fy + 2.3, -15.14);
+    s2.rotation.y = Math.PI;
+    group.add(s2);
+  }
+
+  // Shared Washroom Signboards (Girls & Boys)
+  const girlsSignMat = new THREE.MeshBasicMaterial({ map: createWashroomSignTexture('girls') });
+  const boysSignMat = new THREE.MeshBasicMaterial({ map: createWashroomSignTexture('boys') });
+  const wcSignGeo = new THREE.PlaneGeometry(1.35, 0.54);
+
   // 4. Build ALL 103 Rooms' Partition Walls, Doorways, Animated Doors & Blue Room Plaques
   const plaqueGeo = new THREE.PlaneGeometry(0.95, 0.34);
   const doorGeo = new THREE.BoxGeometry(1.12, 2.25, 0.06);
@@ -404,6 +438,14 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
           plaque.rotation.y = s.outward > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
         }
         group.add(plaque);
+
+        // Extra large clear Washroom signboard with gender icon beside/above washroom door
+        if (room.category === 'washroom') {
+          const wSign = new THREE.Mesh(wcSignGeo, room.gender === 'girls' ? girlsSignMat : boysSignMat);
+          wSign.position.set(doorPos.x, fy + 3.25, doorPos.z + s.outward * 0.1);
+          if (s.outward < 0) wSign.rotation.y = Math.PI;
+          group.add(wSign);
+        }
       }
     }
 

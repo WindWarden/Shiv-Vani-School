@@ -487,16 +487,30 @@ export function buildRoomInteriors(scene, matLib, physics, onInteract) {
           })
       });
     } else if (room.category === 'washroom') {
-      // Exact cubicle & toilet stall count! (9 Girls' or 5-6 Boys' per floor = 57 total!)
+      // Tiled washroom floor & bright ceiling LED strip
+      const tileMat = new THREE.MeshStandardMaterial({
+        color: room.gender === 'girls' ? 0xfce7f3 : 0xe0f2fe,
+        roughness: 0.35
+      });
+      addBox(group, rw - 0.3, 0.03, rd - 0.3, cx, fy + 0.015, cz, tileMat);
+      addBox(group, 0.5, 0.06, rd - 2.0, cx, fy + WALL_HEIGHT - 0.06, cz, matLib.screenGlow);
+
+      // Individual cubicles with doors & porcelain commodes (57 toilets total!)
       const count = room.toilets;
       const stallSpan = (rd - 1.8) / count;
       for (let i = 0; i < count; i++) {
         const tz = z1 + 1.2 + (i + 0.5) * stallSpan;
         addBox(group, 1.4, 2.0, 0.06, x1 + 0.8, fy + 1.0, tz + stallSpan * 0.48, matLib.marbleTrim);
+        addBox(group, 0.05, 1.85, stallSpan * 0.72, x1 + 1.48, fy + 1.0, tz, matLib.woodDoor);
         addBox(group, 0.42, 0.42, 0.52, x1 + 0.35, fy + 0.21, tz, matLib.porcelain);
       }
-      // Washbasin counter on opposite side
+      // Washbasin counter, chrome taps & full mirror
       addBox(group, 0.6, 0.8, rd - 2.4, x2 - 0.4, fy + 0.4, cz, matLib.porcelain);
+      const mirrorMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, metalness: 0.9, roughness: 0.08 });
+      addBox(group, 0.05, 1.1, rd - 2.6, x2 - 0.16, fy + 1.55, cz, mirrorMat);
+      for (let t = -1.5; t <= 1.5; t += 1.0) {
+        addBox(group, 0.14, 0.12, 0.08, x2 - 0.35, fy + 0.88, cz + t, matLib.steelPipe);
+      }
     }
   }
 

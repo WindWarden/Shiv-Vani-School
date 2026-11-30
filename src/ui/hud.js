@@ -18,6 +18,7 @@ export class CampusHUD {
     this.playersEl = document.getElementById('hud-players');
 
     this.minimapPanel = document.getElementById('minimap-panel');
+    this.minimapOpenBtn = document.getElementById('minimap-open-btn');
     this.minimapTitle = document.getElementById('minimap-title');
     this.minimapCanvas = document.getElementById('minimap-canvas');
     this.mctx = this.minimapCanvas.getContext('2d');
@@ -46,6 +47,8 @@ export class CampusHUD {
     document.getElementById('modal-close').addEventListener('click', () => this.closeModal());
     document.getElementById('dir-close').addEventListener('click', () => this.toggleDirectory(false));
     document.getElementById('chat-close').addEventListener('click', () => this.toggleChat(false));
+    document.getElementById('minimap-minimize-btn').addEventListener('click', () => this.toggleMinimap(false));
+    this.minimapOpenBtn.addEventListener('click', () => this.toggleMinimap(true));
 
     document.getElementById('chat-send').addEventListener('click', () => this._sendChat());
     this.chatInput.addEventListener('keydown', (e) => {
@@ -101,7 +104,7 @@ export class CampusHUD {
   isChatOpen() { return this._chatOpen; }
 
   setPlayerCount(n) {
-    if (this.playersEl) this.playersEl.textContent = `👥 ${n}`;
+    if (this.playersEl) this.playersEl.textContent = `${n} Online`;
   }
 
   isModalOpen() {
@@ -130,7 +133,11 @@ export class CampusHUD {
     if (show) document.exitPointerLock?.();
   }
 
-  toggleMinimap() { this.minimapPanel.classList.toggle('hidden'); }
+  toggleMinimap(forceState) {
+    const show = forceState !== undefined ? forceState : this.minimapPanel.classList.contains('hidden');
+    this.minimapPanel.classList.toggle('hidden', !show);
+    this.minimapOpenBtn.classList.toggle('hidden', show);
+  }
 
   renderDirectory() {
     const q = this.dirSearch.value.trim().toLowerCase();

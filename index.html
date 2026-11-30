@@ -5,9 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>Shiv Vani Model Sr. Sec. School — 3D Multiplayer Campus</title>
     <link rel="stylesheet" href="/src/style.css" />
-    <style>
-      body { touch-action: none; overflow: hidden; }
-    </style>
   </head>
   <body>
     <div id="app">
@@ -25,58 +22,63 @@
             <input id="join-name" type="text" maxlength="18" placeholder="Your Name (e.g. Aryan)" autocomplete="off" />
             <label class="form-label">Select Your House:</label>
             <div class="house-picker">
-              <button class="house-btn active" data-house="aravali" style="--hc:#dc2626">🔴 Aravali</button>
-              <button class="house-btn" data-house="nilgiri" style="--hc:#16a34a">🟢 Nilgiri</button>
-              <button class="house-btn" data-house="shivalik" style="--hc:#2563eb">🔵 Shivalik</button>
-              <button class="house-btn" data-house="vindhyachal" style="--hc:#eab308">🟡 Vindhyachal</button>
+              <button class="house-btn active" data-house="aravali" style="--hc:#dc2626">Aravali</button>
+              <button class="house-btn" data-house="nilgiri" style="--hc:#16a34a">Nilgiri</button>
+              <button class="house-btn" data-house="shivalik" style="--hc:#2563eb">Shivalik</button>
+              <button class="house-btn" data-house="vindhyachal" style="--hc:#eab308">Vindhyachal</button>
             </div>
             <button id="btn-enter" class="btn-play">Enter School</button>
           </div>
-          <p class="join-note">Laptop: WASD + Mouse · Mobile: Touch Joystick · <b>E</b> to interact &amp; sit</p>
+          <p class="join-note">PC: WASD + Mouse · Mobile: Touch Joystick · <b>E</b> Sit/Interact · <b>P</b> Phone · <b>T</b> Chat</p>
         </div>
       </div>
 
-      <!-- ======= HUD TOP-LEFT ======= -->
-      <div id="hud-top-left" class="hud-panel">
-        <div class="school-badge">
-          <div class="emblem-mini">SV</div>
-          <div>
-            <div class="school-name">SHIV VANI MODEL SR. SEC. SCHOOL</div>
-            <div class="school-sub">Mahavir Enclave • Palam-Dabri Road • Estd. 1981</div>
+      <!-- ======= TOP-LEFT ROBLOX-STYLE BAR & LOCATION ======= -->
+      <div id="hud-top-left">
+        <div class="roblox-bar">
+          <button id="btn-chat-toggle" class="icon-fab" title="Chat (T)">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </button>
+          <button id="btn-phone-toggle" class="icon-fab" title="Smartphone (P)">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12" y2="18.01"/></svg>
+          </button>
+          <button id="btn-touch-toggle" class="icon-fab" title="Toggle Touch Controls">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+          </button>
+          <span id="hud-players" class="pill players-pill">1 Online</span>
+        </div>
+        <div class="hud-panel location-card">
+          <div class="location-bar">
+            <span id="hud-floor" class="pill floor-pill">Ground Floor</span>
+            <span id="hud-zone" class="pill zone-pill">Main Gate</span>
           </div>
+          <div id="hud-room-meta" class="room-meta">Explore the campus or press E near doors &amp; sports</div>
+          <div id="hud-held-item" class="held-item hidden">Holding Basketball — E to Shoot</div>
         </div>
-        <div class="location-bar">
-          <span id="hud-floor" class="pill floor-pill">Ground Floor</span>
-          <span id="hud-zone" class="pill zone-pill">Main Gate</span>
-          <span id="hud-players" class="pill" style="background:rgba(5,150,105,0.85)">👥 1</span>
-        </div>
-        <div id="hud-room-meta" class="room-meta">Explore the campus or press E near doors &amp; equipment</div>
-        <div id="hud-held-item" class="held-item hidden">🏀 Holding Basketball — E to Shoot</div>
       </div>
 
       <!-- ======= HUD TOP-RIGHT ======= -->
       <div id="hud-top-right" class="hud-panel">
         <div class="stat-row">
-          <span id="hud-cam-mode" class="pill mode-pill">3rd Person (V)</span>
+          <span id="hud-cam-mode" class="pill mode-pill">3rd (V)</span>
           <span id="hud-fps" class="pill fps-pill">60 FPS</span>
         </div>
         <div class="quick-teleport">
-          <label for="teleport-select">Jump:</label>
-          <select id="teleport-select">
-            <option value="">-- Landmark --</option>
-            <option value="gate">Main Gate (Street)</option>
+          <select id="teleport-select" title="Quick Jump">
+            <option value="">Jump to...</option>
+            <option value="gate">Main Gate</option>
             <option value="breezeway">Entry Breezeway</option>
-            <option value="courtyard">Central Courtyard</option>
-            <option value="stage">Assembly Stage &amp; Canopy</option>
-            <option value="auditorium">Top-Floor Auditorium (F3)</option>
-            <option value="admin">Admin &amp; Principal Office (G)</option>
+            <option value="courtyard">Courtyard &amp; Volleyball</option>
+            <option value="stage">Stage &amp; Visitor Board</option>
+            <option value="auditorium">Auditorium (F3)</option>
+            <option value="admin">Admin &amp; Principal (G)</option>
             <option value="cafeteria">Cafeteria &amp; Clinic (G)</option>
-            <option value="music">Music Centre &amp; Art/NCC (G)</option>
+            <option value="music">Music, Art &amp; NCC (G)</option>
             <option value="jrlib">Junior Library (G)</option>
-            <option value="complab">Computer Labs 1 &amp; 2 (F1)</option>
+            <option value="complab">Computer Labs 1–2 (F1)</option>
             <option value="conference">Conference Room (F1)</option>
-            <option value="scilabs">Physics &amp; Chem Labs (F2)</option>
-            <option value="biolabs">Bio &amp; Bio-Tech Labs (F2)</option>
+            <option value="scilabs">Physics &amp; Chem (F2)</option>
+            <option value="biolabs">Bio &amp; Bio-Tech (F2)</option>
             <option value="srlib">Senior Library (F2)</option>
             <option value="classrooms_f3">Class XII Wing (F3)</option>
           </select>
@@ -90,41 +92,81 @@
         <span id="interact-label">Open Door</span>
       </div>
 
-      <!-- ======= STAND UP BUTTON (shown when seated) ======= -->
-      <button id="stand-btn" class="hidden action-fab">🧍 Stand Up (E / Space)</button>
+      <button id="stand-btn" class="hidden action-fab">Stand Up (E / Space)</button>
 
-      <!-- ======= CONTROLS BAR ======= -->
+      <!-- ======= PC CONTROLS STRIP ======= -->
       <div id="hud-controls" class="hud-panel">
         <span><b>WASD</b> Move</span>
         <span><b>Shift</b> Sprint</span>
         <span><b>Space</b> Jump</span>
-        <span><b>Mouse</b> Look</span>
-        <span><b>E</b> Interact/Sit</span>
+        <span><b>E</b> Interact/Sit/Hit</span>
+        <span><b>P</b> Phone</span>
         <span><b>V</b> Cam</span>
         <span><b>M</b> Map</span>
         <span><b>T</b> Chat</span>
-        <span><b>L</b> Directory</span>
+        <span><b>L</b> Rooms</span>
       </div>
 
-      <!-- ======= MINIMAP ======= -->
+      <!-- ======= MINIMAP WITH MINIMIZE/OPEN BUTTON ======= -->
       <div id="minimap-panel" class="hud-panel">
         <div class="minimap-header">
           <span id="minimap-title">CAMPUS MAP — GROUND</span>
-          <span class="minimap-hint">[M]</span>
+          <button id="minimap-minimize-btn" class="mini-toggle" title="Minimize Map (M)">–</button>
         </div>
-        <canvas id="minimap-canvas" width="220" height="200"></canvas>
+        <canvas id="minimap-canvas" width="210" height="190"></canvas>
       </div>
+      <button id="minimap-open-btn" class="icon-fab hidden" title="Open Minimap (M)">🗺️</button>
 
       <!-- ======= CHAT PANEL ======= -->
       <div id="chat-panel" class="hud-panel hidden">
         <div class="chat-header">
-          <span>💬 Campus Chat</span>
+          <span>Campus Chat</span>
           <button id="chat-close" class="btn-close">✕</button>
         </div>
         <div id="chat-messages"></div>
         <div class="chat-input-row">
-          <input id="chat-input" type="text" maxlength="180" placeholder="Say something..." autocomplete="off" />
+          <input id="chat-input" type="text" maxlength="160" placeholder="Type message..." autocomplete="off" />
           <button id="chat-send" class="action-btn">Send</button>
+        </div>
+      </div>
+
+      <!-- ======= IN-GAME SMARTPHONE OVERLAY ======= -->
+      <div id="phone-overlay" class="hidden">
+        <div class="phone-chassis">
+          <div class="phone-notch">
+            <span>ShivVani OS</span>
+            <button id="phone-close-btn" class="phone-x" title="Close (P)">✕</button>
+          </div>
+          <div class="phone-screen">
+            <!-- Home Screen -->
+            <div id="phone-home" class="phone-view">
+              <div class="phone-clock">SHIV VANI • 1981</div>
+              <div class="phone-grid">
+                <button id="app-camera" class="phone-app"><span class="app-ico">📷</span><span>Camera</span></button>
+                <button id="app-map" class="phone-app"><span class="app-ico">🗺️</span><span>Map</span></button>
+                <button id="app-dir" class="phone-app"><span class="app-ico">🏫</span><span>Directory</span></button>
+                <button id="app-chat" class="phone-app"><span class="app-ico">💬</span><span>Chat</span></button>
+                <button id="app-gfx" class="phone-app"><span class="app-ico">⚙️</span><span>Graphics</span></button>
+              </div>
+            </div>
+            <!-- Live Camera App -->
+            <div id="phone-camera" class="phone-view hidden">
+              <canvas id="phone-cam-canvas" width="220" height="300"></canvas>
+              <div class="cam-controls">
+                <img id="phone-photo-preview" class="hidden" alt="Shot" />
+                <button id="phone-shutter" class="shutter-btn" title="Take Photo"></button>
+                <a id="phone-photo-download" class="hidden download-pill" download="shiv-vani-photo.png">Save</a>
+              </div>
+            </div>
+            <!-- Graphics Settings App -->
+            <div id="phone-graphics" class="phone-view hidden">
+              <div class="gfx-title">Graphics Quality</div>
+              <button class="gfx-btn" data-quality="low">Low (Mobile Battery / 1.0x)</button>
+              <button class="gfx-btn active" data-quality="medium">Medium (Balanced / 1.25x)</button>
+              <button class="gfx-btn" data-quality="high">High (Crisp / 1.5x)</button>
+            </div>
+          </div>
+          <button id="phone-home-btn" class="phone-home-bar" title="Home"></button>
         </div>
       </div>
 
@@ -166,8 +208,7 @@
           <div id="dir-list" class="dir-list"></div>
         </div>
       </div>
-
-    </div><!-- end #app -->
+    </div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

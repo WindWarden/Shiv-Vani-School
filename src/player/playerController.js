@@ -97,6 +97,7 @@ export class PlayerController {
     }
 
     this.sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) ||
+      this.touchSprintLocked ||
       (this.touchMove && Math.hypot(this.touchMove.x, this.touchMove.y) > 0.75);
 
     const moveSpeed = this.sprinting ? 8.2 : 4.8;
@@ -142,7 +143,8 @@ export class PlayerController {
     } else if (this.position.y > groundY + 0.05) { this.grounded = false; }
 
     this.character.mesh.position.copy(this.position);
-    this.character.animate(clampedDt, horizSpeed);
+    const animState = !this.grounded ? 'jump' : (this.isMoving ? (this.sprinting ? 'sprint' : 'walk') : 'idle');
+    this.character.animate(clampedDt, horizSpeed, animState);
 
     // Camera
     const eyePos = new THREE.Vector3(this.position.x, this.position.y + 1.52, this.position.z);

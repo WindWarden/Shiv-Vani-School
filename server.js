@@ -14,10 +14,7 @@ const IS_PROD = process.env.NODE_ENV === 'production' || process.argv.includes('
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: {
-    origin: '*',
-    methods: ['GET', 'POST']
-  },
+  cors: { origin: '*', methods: ['GET', 'POST'] },
   perMessageDeflate: false,
   httpCompression: false,
   pingInterval: 25000,
@@ -25,38 +22,64 @@ const io = new Server(server, {
   maxHttpBufferSize: 1e5
 });
 
-// Shared Campus World State
+const MAX_PAST_VISITORS = 80;
+const MAX_CHAT_HISTORY = 40;
+
 const worldState = {
   players: new Map(), // socketId -> player state
-  doors: {},          // doorId -> boolean
-  seats: {},          // seatId -> socketId
+  pastVisitors: [],   // capped at MAX_PAST_VISITORS { name, house, joinedAt }
+  chatHistory: [],    // capped at MAX_CHAT_HISTORY
+  doors: {},
+  seats: {},
   smartboardSlide: 0,
-  auditorium: {
-    spotlightsOn: true,
-    slideIndex: 0
-  },
+  auditorium: { spotlightsOn: true, slideIndex: 0 },
   basketball: {
     carrierId: null,
-    x: 11.2,
-    y: 0.14,
-    z: 7.6,
-    vx: 0,
-    vy: 0,
-    vz: 0,
+    x: 11.2, y: 0.22, z: 7.6,
+    vx: 0, vy: 0, vz: 0,
     flying: false,
     score: 0
+  },
+  volleyball: {
+    x: -4.5, y: 2.5, z: -3.5,
+    vx: 0, vy: 0, vz: 0,
+    active: false,
+    scoreA: 0,
+    scoreB: 0
   }
 };
+
+function recordVisitor(name, house) {
+  worldState.pastVisitors.unshift({
+    name,
+    house,
+    time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+  });
+  if (worldState.pastVisitors.length > MAX_PAST_VISITORS) {
+    worldState.pastVisitors.length = MAX_PAST_VISITORS;
+  }
+}
+
+function getVisitorPayload() {
+  return {
+    active: Array.from(worldState.players.values()).map((p) => ({
+      id: p.id,
+      name: p.name,
+      house: p.house
+    })),
+    past: worldState.pastVisitors
+  };
+}
 
 app.get('/health', (_req, res) => {
   res.json({
     ok: true,
     players: worldState.players.size,
+    memMB: Math.round(process.memoryUsage().rss / 1048576),
     uptime: Math.round(process.uptime())
   });
 });
 
-// Serve built Vite dist/ in production (or when dist/ exists and NODE_ENV=production)
 const distDir = path.join(__dirname, 'dist');
 if (IS_PROD && fs.existsSync(distDir)) {
   app.use(express.static(distDir, { maxAge: '1d' }));
@@ -65,14 +88,14 @@ if (IS_PROD && fs.existsSync(distDir)) {
   });
 }
 
-// Track dirty player movements and batch-broadcast at 10 Hz to save 0.1 vCPU
+// 15 Hz batched player movement broadcast (lightweight for 0.1 vCPU)
 const dirtyPlayers = new Map();
 setInterval(() => {
   if (dirtyPlayers.size === 0) return;
   const batch = Array.from(dirtyPlayers.values());
   dirtyPlayers.clear();
   io.emit('players:batch', batch);
-}, 100);
+}, 66);
 
 io.on('connection', (socket) => {
   socket.on('player:join', (profile) => {
@@ -85,34 +108,33 @@ io.on('connection', (socket) => {
       id: socket.id,
       name: cleanName,
       house,
-      x: -7.5,
-      y: 0,
-      z: 34.5,
-      yaw: 0,
+      x: -7.5, y: 0, z: 34.5, yaw: 0,
       anim: 'idle',
       seatId: null,
       heldItem: 'none'
     };
 
     worldState.players.set(socket.id, player);
+    recordVisitor(cleanName, house);
 
-    // Send full snapshot to newly joined client
     socket.emit('world:init', {
       selfId: socket.id,
       players: Array.from(worldState.players.values()),
+      visitors: getVisitorPayload(),
+      chatHistory: worldState.chatHistory,
       doors: worldState.doors,
       seats: worldState.seats,
       smartboardSlide: worldState.smartboardSlide,
       auditorium: worldState.auditorium,
-      basketball: worldState.basketball
+      basketball: worldState.basketball,
+      volleyball: worldState.volleyball
     });
 
     socket.broadcast.emit('player:joined', player);
-    io.emit('chat:message', {
-      system: true,
-      text: `${cleanName} joined the campus`,
-      house
-    });
+    io.emit('visitors:updated', getVisitorPayload());
+
+    const sysMsg = { system: true, text: `${cleanName} joined the campus`, house };
+    io.emit('chat:message', sysMsg);
   });
 
   socket.on('player:move', (data) => {
@@ -122,17 +144,12 @@ io.on('connection', (socket) => {
     p.y = Math.round((Number(data.y) || 0) * 100) / 100;
     p.z = Math.round((Number(data.z) || 0) * 100) / 100;
     p.yaw = Math.round((Number(data.yaw) || 0) * 100) / 100;
-    p.anim = String(data.anim || 'idle');
-    p.heldItem = String(data.heldItem || 'none');
+    p.anim = String(data.anim || 'idle').slice(0, 12);
+    p.heldItem = String(data.heldItem || 'none').slice(0, 16);
     dirtyPlayers.set(socket.id, {
       id: socket.id,
-      x: p.x,
-      y: p.y,
-      z: p.z,
-      yaw: p.yaw,
-      anim: p.anim,
-      seatId: p.seatId,
-      heldItem: p.heldItem
+      x: p.x, y: p.y, z: p.z, yaw: p.yaw,
+      anim: p.anim, seatId: p.seatId, heldItem: p.heldItem
     });
   });
 
@@ -145,12 +162,11 @@ io.on('connection', (socket) => {
   socket.on('seat:claim', ({ seatId }) => {
     const p = worldState.players.get(socket.id);
     if (!p || !seatId) return;
-    const currentOwner = worldState.seats[seatId];
-    if (currentOwner && currentOwner !== socket.id) {
+    const owner = worldState.seats[seatId];
+    if (owner && owner !== socket.id) {
       socket.emit('seat:denied', { seatId });
       return;
     }
-    // Release any previous seat held by this player
     if (p.seatId && worldState.seats[p.seatId] === socket.id) {
       const oldSeat = p.seatId;
       delete worldState.seats[oldSeat];
@@ -163,12 +179,12 @@ io.on('connection', (socket) => {
 
   socket.on('seat:release', ({ seatId }) => {
     const p = worldState.players.get(socket.id);
-    const targetSeat = seatId || p?.seatId;
-    if (!targetSeat) return;
-    if (worldState.seats[targetSeat] === socket.id) {
-      delete worldState.seats[targetSeat];
+    const target = seatId || p?.seatId;
+    if (!target) return;
+    if (worldState.seats[target] === socket.id) {
+      delete worldState.seats[target];
       if (p) p.seatId = null;
-      io.emit('seat:released', { seatId: targetSeat, playerId: socket.id });
+      io.emit('seat:released', { seatId: target, playerId: socket.id });
     }
   });
 
@@ -178,12 +194,8 @@ io.on('connection', (socket) => {
   });
 
   socket.on('auditorium:update', (patch) => {
-    if (typeof patch?.spotlightsOn === 'boolean') {
-      worldState.auditorium.spotlightsOn = patch.spotlightsOn;
-    }
-    if (typeof patch?.slideIndex === 'number') {
-      worldState.auditorium.slideIndex = patch.slideIndex;
-    }
+    if (typeof patch?.spotlightsOn === 'boolean') worldState.auditorium.spotlightsOn = patch.spotlightsOn;
+    if (typeof patch?.slideIndex === 'number') worldState.auditorium.slideIndex = patch.slideIndex;
     io.emit('auditorium:updated', worldState.auditorium);
   });
 
@@ -203,20 +215,34 @@ io.on('connection', (socket) => {
     socket.broadcast.emit('basketball:updated', worldState.basketball);
   });
 
+  socket.on('volleyball:update', (vb) => {
+    if (!vb) return;
+    Object.assign(worldState.volleyball, {
+      x: Number(vb.x) ?? worldState.volleyball.x,
+      y: Number(vb.y) ?? worldState.volleyball.y,
+      z: Number(vb.z) ?? worldState.volleyball.z,
+      vx: Number(vb.vx) || 0,
+      vy: Number(vb.vy) || 0,
+      vz: Number(vb.vz) || 0,
+      active: Boolean(vb.active),
+      scoreA: typeof vb.scoreA === 'number' ? vb.scoreA : worldState.volleyball.scoreA,
+      scoreB: typeof vb.scoreB === 'number' ? vb.scoreB : worldState.volleyball.scoreB
+    });
+    socket.broadcast.emit('volleyball:updated', worldState.volleyball);
+  });
+
   socket.on('chat:send', ({ text }) => {
     const p = worldState.players.get(socket.id);
-    const msg = String(text || '').trim().slice(0, 180);
+    const msg = String(text || '').trim().slice(0, 160);
     if (!p || !msg) return;
-    io.emit('chat:message', {
-      id: socket.id,
-      name: p.name,
-      house: p.house,
-      text: msg,
-      system: false
-    });
+    const payload = { id: socket.id, name: p.name, house: p.house, text: msg, system: false };
+    worldState.chatHistory.push(payload);
+    if (worldState.chatHistory.length > MAX_CHAT_HISTORY) worldState.chatHistory.shift();
+    io.emit('chat:message', payload);
   });
 
   socket.on('disconnect', () => {
+    dirtyPlayers.delete(socket.id);
     const p = worldState.players.get(socket.id);
     if (p) {
       if (p.seatId && worldState.seats[p.seatId] === socket.id) {
@@ -225,16 +251,13 @@ io.on('connection', (socket) => {
       }
       if (worldState.basketball.carrierId === socket.id) {
         worldState.basketball.carrierId = null;
-        worldState.basketball.y = 0.14;
+        worldState.basketball.y = 0.22;
         io.emit('basketball:updated', worldState.basketball);
       }
       worldState.players.delete(socket.id);
       io.emit('player:left', { id: socket.id });
-      io.emit('chat:message', {
-        system: true,
-        text: `${p.name} left the campus`,
-        house: p.house
-      });
+      io.emit('visitors:updated', getVisitorPayload());
+      io.emit('chat:message', { system: true, text: `${p.name} left the campus`, house: p.house });
     }
   });
 });

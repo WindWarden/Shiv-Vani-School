@@ -6,19 +6,22 @@ import { buildCampusStructure } from './world/campusStructure.js';
 import { buildRoomInteriors } from './world/roomInteriors.js';
 import { createStudentCharacter } from './player/studentCharacter.js';
 import { PlayerController } from './player/playerController.js';
-import { TELEPORT_POINTS, CAMPUS_ROOMS, FLOOR_HEIGHT, FLOOR_NAMES, getRoomSpawnPoint } from './world/campusData.js';
+import { TELEPORT_POINTS } from './world/campusData.js';
 import { CampusHUD } from './ui/hud.js';
 import { MultiplayerClient } from './net/multiplayerClient.js';
 import { RemotePlayers } from './net/remotePlayers.js';
 import { SeatSystem } from './systems/seatSystem.js';
-import { Basketball, addInteriorLights, makeSlideTexture } from './systems/interactiveObjects.js';
+import { Basketball, addInteriorLights } from './systems/interactiveObjects.js';
+import { VolleyballSystem } from './systems/volleyballSystem.js';
+import { StageVisitorBoard } from './systems/stageBoard.js';
 import { AudioManager } from './systems/audioManager.js';
 import { TouchControls } from './controls/touchControls.js';
+import { InGamePhone } from './ui/phoneApp.js';
 
 // ==================== RENDERER ====================
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.35));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -31,7 +34,6 @@ scene.fog = new THREE.Fog(0x9bd0f5, 65, 160);
 
 const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 220);
 
-// Lighting
 const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x64748b, 0.85);
 scene.add(hemiLight);
 const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.45);
@@ -59,69 +61,69 @@ const { updateFans } = buildRoomInteriors(scene, matLib, physics, onInteractModa
 
 // ==================== SYSTEMS ====================
 const audio = new AudioManager();
-const basketball = new Basketball(scene, physics, matLib);
-
-// Smartboard slide tracking
-let currentSlide = 0;
-const smartboardMeshes = new Map(); // roomId -> mesh material
-// (slide textures are live-updated per-interaction via physics interactables patching)
-
-// ==================== PLAYER ====================
-const student = createStudentCharacter();
+const student = createStudentCharacter('aravali');
 scene.add(student.mesh);
 
-// ==================== MULTIPLAYER ====================
+const remoteP = new RemotePlayers(scene, camera);
+
 const mp = new MultiplayerClient({
   onWorldInit: (snap) => {
     hud?.setPlayerCount(snap.players.length);
     for (const p of snap.players) {
       if (p.id !== mp.selfId) remoteP.add(p);
     }
-    // apply seats
     for (const [seatId, pid] of Object.entries(snap.seats || {})) {
       seatSystem.markOccupied(seatId, pid);
     }
+    if (snap.visitors) stageBoard.update(snap.visitors);
+    if (snap.chatHistory) {
+      for (const m of snap.chatHistory) hud?.addChatMsg(m);
+    }
     basketball.applyServerUpdate(snap.basketball);
+    volleyball.applyServerUpdate(snap.volleyball);
   },
   onPlayerJoined: (p) => {
     if (p.id !== mp.selfId) remoteP.add(p);
-    hud?.addChatMsg({ system: true, text: `${p.name} joined the campus`, house: p.house });
-    hud?.setPlayerCount(mp.socket?.id ? [...remoteP.players.keys()].length + 1 : 1);
+    hud?.setPlayerCount(remoteP.players.size + 1);
   },
   onPlayerMoved: (d) => remoteP.update(d),
   onPlayerLeft: (d) => {
     remoteP.remove(d.id);
-    hud?.setPlayerCount([...remoteP.players.keys()].length + 1);
+    hud?.setPlayerCount(remoteP.players.size + 1);
   },
-  onDoorUpdated: (d) => {
-    // Forward to physics — find collider idx by door id
-    for (const item of physics.interactables) {
-      if (item.id === `DOOR-${d.id}` || item.id === d.id) {
-        // fire the local onInteract to open/close the door mesh
-        // (door interactables store their own toggle fn)
-        break;
-      }
+  onVisitorsUpdated: (v) => stageBoard.update(v),
+  onSeatClaimed: (d) => seatSystem.markOccupied(d.seatId, d.playerId),
+  onSeatReleased: (d) => seatSystem.markReleased(d.seatId),
+  onSeatDenied: () => hud?.addChatMsg({ system: true, text: 'Seat already occupied!' }),
+  onBasketballUpdated: (d) => basketball.applyServerUpdate(d),
+  onVolleyballUpdated: (d) => volleyball.applyServerUpdate(d),
+  onChatMessage: (m) => {
+    hud?.addChatMsg(m);
+    if (!m.system && m.text) {
+      if (m.id === mp.selfId) student.showChatBubble(m.text);
+      else remoteP.showBubble(m.id, m.text);
     }
-  },
-  onSeatClaimed: (d) => { seatSystem.markOccupied(d.seatId, d.playerId); },
-  onSeatReleased: (d) => { seatSystem.markReleased(d.seatId); },
-  onSeatDenied: () => { hud?.addChatMsg({ system: true, text: 'Seat already taken!' }); },
-  onSmartboardUpdated: (d) => { currentSlide = d.slideIndex; },
-  onAuditoriumUpdated: (d) => { /* handled in interactable callbacks */ },
-  onBasketballUpdated: (d) => { basketball.applyServerUpdate(d); },
-  onChatMessage: (m) => hud?.addChatMsg(m)
+  }
 });
 
-const remoteP = new RemotePlayers(scene, camera);
+const basketball = new Basketball(scene, physics, matLib, audio, (st) => mp.sendBasketballUpdate(st));
+const volleyball = new VolleyballSystem(
+  scene,
+  physics,
+  matLib,
+  audio,
+  (st) => mp.sendVolleyballUpdate(st),
+  () => student.triggerHitAnim()
+);
+const stageBoard = new StageVisitorBoard(scene, physics, onInteractModal);
 
 // ==================== SEAT SYSTEM ====================
 let seatedSeat = null;
 const seatSystem = new SeatSystem(
   physics,
   (seat) => {
-    // Sit: lock player to seat position
     seatedSeat = seat;
-    controller.paused = true; // stop movement
+    controller.paused = true;
     controller.position.set(seat.x, seat.y - 0.44, seat.z);
     student.mesh.position.copy(controller.position);
     student.mesh.rotation.y = seat.yaw;
@@ -131,7 +133,6 @@ const seatSystem = new SeatSystem(
     seatSystem.markOccupied(seat.id, 'local');
   },
   (seat, prevId) => {
-    // Stand: restore movement
     seatedSeat = null;
     controller.paused = false;
     controller.position.set(seat.x + 0.6, seat.y - 0.44, seat.z + 0.6);
@@ -140,19 +141,33 @@ const seatSystem = new SeatSystem(
     seatSystem.markReleased(prevId);
   }
 );
-
-// Stand button
 document.getElementById('stand-btn').addEventListener('click', () => seatSystem.stand());
 
-// ==================== DETECT MOBILE ====================
+// ==================== HUD, PHONE & TOUCH CONTROLS ====================
 const isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || window.innerWidth < 768;
 const touchControls = new TouchControls(document.getElementById('app'), isMobile);
 
-// ==================== HUD ====================
 hud = new CampusHUD((x, y, z, yaw) => controller.teleport(x, y, z, yaw));
 hud._chatSendFn = (text) => mp.sendChat(text);
 
-// ==================== CONTROLLER ====================
+const phone = new InGamePhone(scene, renderer, {
+  onOpenMap: () => hud.toggleMinimap(true),
+  onOpenDirectory: () => hud.toggleDirectory(true),
+  onOpenChat: () => hud.toggleChat(true),
+  onGraphicsChange: (quality) => {
+    if (quality === 'low') {
+      renderer.setPixelRatio(1.0);
+      renderer.shadowMap.enabled = false;
+    } else if (quality === 'medium') {
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+      renderer.shadowMap.enabled = true;
+    } else {
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+      renderer.shadowMap.enabled = true;
+    }
+  }
+});
+
 let nearestInteractable = null;
 
 const controller = new PlayerController(
@@ -165,14 +180,28 @@ const controller = new PlayerController(
   () => {
     if (hud.isModalOpen()) { hud.closeModal(); return; }
     if (seatedSeat) { seatSystem.stand(); return; }
-    if (nearestInteractable) nearestInteractable.onInteract();
+    if (nearestInteractable) {
+      if (nearestInteractable.id === 'BASKETBALL' && basketball.carrierId === 'local') {
+        student.triggerHitAnim();
+      }
+      nearestInteractable.onInteract();
+    }
   }
 );
 
-// Override playerController's bindEvents to also open chat on T / Enter
+// Top-left Roblox-style buttons & shortcuts
+document.getElementById('btn-chat-toggle').addEventListener('click', () => hud.toggleChat());
+document.getElementById('btn-phone-toggle').addEventListener('click', () => phone.toggle());
+document.getElementById('btn-touch-toggle').addEventListener('click', () => {
+  touchControls.setEnabled(!touchControls.enabled);
+});
+
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyT' || (e.code === 'Enter' && !hud.isChatOpen())) {
+  if (document.activeElement?.tagName === 'INPUT') return;
+  if (e.code === 'KeyT' || (e.code === 'Enter' && !hud.isChatOpen() && joinOverlay.classList.contains('hidden'))) {
     hud.toggleChat();
+  } else if (e.code === 'KeyP' && joinOverlay.classList.contains('hidden')) {
+    phone.toggle();
   }
 });
 
@@ -202,6 +231,7 @@ document.querySelectorAll('.house-btn').forEach((b) => {
 
 document.getElementById('btn-enter').addEventListener('click', () => {
   const name = document.getElementById('join-name').value.trim() || 'Student';
+  student.setHouse(selectedHouse);
   joinOverlay.classList.add('hidden');
   mp.connect({ name, house: selectedHouse });
   if (!isMobile) controller.lockPointer();
@@ -209,39 +239,37 @@ document.getElementById('btn-enter').addEventListener('click', () => {
 
 canvas.addEventListener('click', () => {
   if (!joinOverlay.classList.contains('hidden')) return;
-  if (!hud.isModalOpen() && !isMobile) controller.lockPointer();
+  if (!hud.isModalOpen() && !phone.isOpen && !isMobile) controller.lockPointer();
 });
 
-// ==================== RESIZE ====================
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// ==================== MULTIPLAYER MOVE BROADCAST (delta-only @ 10Hz) ====================
+// ==================== MULTIPLAYER DELTA SYNC (15 Hz) ====================
 let lastMoveSend = 0;
-let lastSentState = { x: NaN, y: NaN, z: NaN, yaw: NaN, anim: '', heldItem: '' };
+let lastSent = { x: NaN, y: NaN, z: NaN, yaw: NaN, anim: '', heldItem: '' };
 
-function maybebroadcastMove(now) {
-  if (!mp.connected || now - lastMoveSend < 100) return;
-  const anim = controller.isMoving ? (controller.sprinting ? 'sprint' : 'walk') : (seatedSeat ? 'sit' : 'idle');
+function maybeBroadcastMove(now) {
+  if (!mp.connected || now - lastMoveSend < 66) return;
+  const anim = seatedSeat ? 'sit' : (!controller.grounded ? 'jump' : (controller.isMoving ? (controller.sprinting ? 'sprint' : 'walk') : 'idle'));
   const yaw = controller.firstPerson ? controller.yaw : student.mesh.rotation.y;
   const heldItem = basketball.carrierId === 'local' ? 'basketball' : 'none';
 
-  const moved =
-    Math.abs(controller.position.x - lastSentState.x) > 0.02 ||
-    Math.abs(controller.position.y - lastSentState.y) > 0.02 ||
-    Math.abs(controller.position.z - lastSentState.z) > 0.02 ||
-    Math.abs(yaw - lastSentState.yaw) > 0.02 ||
-    anim !== lastSentState.anim ||
-    heldItem !== lastSentState.heldItem;
+  const changed =
+    Math.abs(controller.position.x - lastSent.x) > 0.02 ||
+    Math.abs(controller.position.y - lastSent.y) > 0.02 ||
+    Math.abs(controller.position.z - lastSent.z) > 0.02 ||
+    Math.abs(yaw - lastSent.yaw) > 0.02 ||
+    anim !== lastSent.anim ||
+    heldItem !== lastSent.heldItem;
 
-  if (!moved) return;
-
+  if (!changed) return;
   lastMoveSend = now;
-  lastSentState = { x: controller.position.x, y: controller.position.y, z: controller.position.z, yaw, anim, heldItem };
-  mp.sendMove(lastSentState);
+  lastSent = { x: controller.position.x, y: controller.position.y, z: controller.position.z, yaw, anim, heldItem };
+  mp.sendMove(lastSent);
 }
 
 // ==================== MAIN LOOP ====================
@@ -255,10 +283,10 @@ function animate(now) {
   fpsAcc += dt; fpsFrames++;
   if (fpsAcc >= 0.5) { currentFps = Math.round(fpsFrames / fpsAcc); fpsAcc = 0; fpsFrames = 0; }
 
-  // Apply touch joystick to controller
-  if (isMobile && touchControls.enabled) {
+  if (touchControls.enabled) {
     const { dx, dy, active } = touchControls.joystick;
     controller.touchMove = active ? { x: dx, y: dy } : null;
+    controller.touchSprintLocked = touchControls.sprintLocked;
     const lookDelta = touchControls.flushLook();
     controller.yaw += lookDelta.dYaw;
     controller.pitch = Math.max(-1.1, Math.min(0.85, controller.pitch + lookDelta.dPitch));
@@ -271,15 +299,14 @@ function animate(now) {
       controller.firstPerson = !controller.firstPerson;
       student.mesh.visible = !controller.firstPerson;
     }
-    if (touchControls.consumeButton('chat')) hud.toggleChat();
   }
 
-  const wasModalOpen = hud.isModalOpen();
-  if (!wasModalOpen && !joinOverlay.classList.contains('hidden')) {
-    // still on join screen
+  const blockingModal = hud.isModalOpen() || phone.isOpen || !joinOverlay.classList.contains('hidden');
+  controller.paused = blockingModal;
+  if (!seatedSeat) {
+    controller.update(dt);
   } else {
-    controller.paused = wasModalOpen || !joinOverlay.classList.contains('hidden');
-    if (!seatedSeat) controller.update(dt);
+    student.animate(dt, 0, 'sit');
   }
 
   basketball.tick(dt);
@@ -290,16 +317,16 @@ function animate(now) {
     document.getElementById('hud-held-item').classList.add('hidden');
   }
 
+  volleyball.tick(dt, controller.position, remoteP.players);
   updateFans(now * 0.001);
   remoteP.tick(dt);
-  maybebroadcastMove(now);
+  maybeBroadcastMove(now);
 
   nearestInteractable = seatedSeat ? null : physics.findNearestInteractable(controller.position);
   touchControls.highlightInteract(!!nearestInteractable);
 
-  if (hud) {
-    hud.update(controller.position, controller.yaw, controller.firstPerson, nearestInteractable, currentFps, remoteP.players);
-  }
+  hud.update(controller.position, controller.yaw, controller.firstPerson, nearestInteractable, currentFps, remoteP.players);
+  phone.updateCameraFeed(now, controller.position, controller.yaw, controller.pitch);
 
   renderer.render(scene, camera);
 }

@@ -1,0 +1,235 @@
+import * as THREE from 'three';
+import { createShirtStripeTexture, createUniformCheckTexture } from '../world/materials.js';
+
+export const HOUSE_COLORS = {
+  aravali: 0xdc2626,
+  nilgiri: 0x16a34a,
+  shivalik: 0x2563eb,
+  vindhyachal: 0xeab308
+};
+
+let shared = null;
+function getShared() {
+  if (shared) return shared;
+  shared = {
+    geo: {
+      torso: new THREE.BoxGeometry(0.38, 0.48, 0.21),
+      neck: new THREE.CylinderGeometry(0.055, 0.065, 0.1, 8),
+      head: new THREE.SphereGeometry(0.145, 14, 12),
+      hairTop: new THREE.SphereGeometry(0.152, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      eyeWhite: new THREE.SphereGeometry(0.024, 8, 8),
+      eyePupil: new THREE.SphereGeometry(0.014, 6, 6),
+      tie: new THREE.BoxGeometry(0.065, 0.3, 0.025),
+      belt: new THREE.BoxGeometry(0.39, 0.055, 0.22),
+      buckle: new THREE.BoxGeometry(0.06, 0.05, 0.03),
+      badge: new THREE.BoxGeometry(0.09, 0.09, 0.02),
+      sleeve: new THREE.BoxGeometry(0.12, 0.2, 0.12),
+      forearm: new THREE.CylinderGeometry(0.045, 0.04, 0.24, 8),
+      hand: new THREE.SphereGeometry(0.046, 8, 8),
+      leg: new THREE.BoxGeometry(0.145, 0.66, 0.155),
+      shoe: new THREE.BoxGeometry(0.155, 0.095, 0.23)
+    },
+    mat: {
+      shirt: new THREE.MeshStandardMaterial({ map: createShirtStripeTexture(), roughness: 0.65 }),
+      trouser: new THREE.MeshStandardMaterial({ map: createUniformCheckTexture(), roughness: 0.78 }),
+      skin: new THREE.MeshStandardMaterial({ color: 0xd99b72, roughness: 0.62 }),
+      hair: new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 }),
+      shoe: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4 }),
+      tie: new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.55 }),
+      belt: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45 }),
+      buckle: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8, roughness: 0.25 }),
+      eyeWhite: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      eyePupil: new THREE.MeshBasicMaterial({ color: 0x111827 })
+    }
+  };
+  return shared;
+}
+
+export function createStylizedStudent(house = 'aravali') {
+  const s = getShared();
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+
+  // Torso
+  const torso = new THREE.Mesh(s.geo.torso, s.mat.shirt);
+  torso.position.y = 1.05;
+  torso.castShadow = true;
+  body.add(torso);
+
+  // Tie, Belt, Buckle, House Badge
+  const tie = new THREE.Mesh(s.geo.tie, s.mat.tie);
+  tie.position.set(0, 1.09, -0.11);
+  const belt = new THREE.Mesh(s.geo.belt, s.mat.belt);
+  belt.position.y = 0.81;
+  const buckle = new THREE.Mesh(s.geo.buckle, s.mat.buckle);
+  buckle.position.set(0, 0.81, -0.115);
+  const badgeMat = new THREE.MeshStandardMaterial({ color: HOUSE_COLORS[house] || 0xdc2626, roughness: 0.45 });
+  const badge = new THREE.Mesh(s.geo.badge, badgeMat);
+  badge.position.set(0.11, 1.18, -0.11);
+  body.add(tie, belt, buckle, badge);
+
+  // Neck & Head
+  const neck = new THREE.Mesh(s.geo.neck, s.mat.skin);
+  neck.position.y = 1.33;
+  const headGroup = new THREE.Group();
+  headGroup.position.y = 1.49;
+  const head = new THREE.Mesh(s.geo.head, s.mat.skin);
+  head.castShadow = true;
+  const hair = new THREE.Mesh(s.geo.hairTop, s.mat.hair);
+  hair.position.y = 0.015;
+  hair.rotation.x = 0.15;
+  headGroup.add(head, hair);
+
+  // Eyes (facing -Z forward)
+  for (const ex of [-0.048, 0.048]) {
+    const ew = new THREE.Mesh(s.geo.eyeWhite, s.mat.eyeWhite);
+    ew.position.set(ex, 0.01, -0.128);
+    const ep = new THREE.Mesh(s.geo.eyePupil, s.mat.eyePupil);
+    ep.position.set(ex, 0.01, -0.145);
+    headGroup.add(ew, ep);
+  }
+  body.add(neck, headGroup);
+
+  // Articulated Arms
+  const makeArm = (x) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, 1.26, 0);
+    const sleeve = new THREE.Mesh(s.geo.sleeve, s.mat.shirt);
+    sleeve.position.y = -0.1;
+    const arm = new THREE.Mesh(s.geo.forearm, s.mat.skin);
+    arm.position.y = -0.3;
+    const hand = new THREE.Mesh(s.geo.hand, s.mat.skin);
+    hand.position.y = -0.44;
+    pivot.add(sleeve, arm, hand);
+    body.add(pivot);
+    return pivot;
+  };
+  const armL = makeArm(-0.26);
+  const armR = makeArm(0.26);
+
+  // Articulated Legs
+  const makeLeg = (x) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, 0.78, 0);
+    const leg = new THREE.Mesh(s.geo.leg, s.mat.trouser);
+    leg.position.y = -0.33;
+    leg.castShadow = true;
+    const shoe = new THREE.Mesh(s.geo.shoe, s.mat.shoe);
+    shoe.position.set(0, -0.69, -0.035);
+    pivot.add(leg, shoe);
+    body.add(pivot);
+    return pivot;
+  };
+  const legL = makeLeg(-0.1);
+  const legR = makeLeg(0.1);
+
+  // Overhead Chat Bubble Sprite
+  const bubbleCanvas = document.createElement('canvas');
+  bubbleCanvas.width = 384;
+  bubbleCanvas.height = 112;
+  const bubbleTex = new THREE.CanvasTexture(bubbleCanvas);
+  bubbleTex.colorSpace = THREE.SRGBColorSpace;
+  const bubbleMat = new THREE.SpriteMaterial({ map: bubbleTex, transparent: true, opacity: 0, depthWrite: false });
+  const bubbleSprite = new THREE.Sprite(bubbleMat);
+  bubbleSprite.position.set(0, 2.35, 0);
+  bubbleSprite.scale.set(1.65, 0.48, 1);
+  bubbleSprite.visible = false;
+  root.add(bubbleSprite);
+
+  let bubbleTimer = 0;
+  let hitTimer = 0;
+  let walkCycle = 0;
+
+  const showChatBubble = (text) => {
+    const ctx = bubbleCanvas.getContext('2d');
+    ctx.clearRect(0, 0, 384, 112);
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+    ctx.beginPath();
+    ctx.roundRect?.(6, 6, 372, 82, 18);
+    if (!ctx.roundRect) ctx.rect(6, 6, 372, 82);
+    ctx.fill();
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // Speech pointer tail
+    ctx.beginPath();
+    ctx.moveTo(178, 88);
+    ctx.lineTo(192, 106);
+    ctx.lineTo(206, 88);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 24px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const clean = String(text || '').slice(0, 32);
+    ctx.fillText(clean, 192, 47);
+
+    bubbleTex.needsUpdate = true;
+    bubbleTimer = 5.5;
+    bubbleMat.opacity = 1;
+    bubbleSprite.visible = true;
+  };
+
+  const triggerHitAnim = () => {
+    hitTimer = 0.32;
+  };
+
+  const updateAnim = (dt, animState = 'idle', timeSec = 0) => {
+    // Bubble fade-out
+    if (bubbleTimer > 0) {
+      bubbleTimer -= dt;
+      if (bubbleTimer <= 0) {
+        bubbleSprite.visible = false;
+        bubbleMat.opacity = 0;
+      } else if (bubbleTimer < 0.8) {
+        bubbleMat.opacity = bubbleTimer / 0.8;
+      }
+    }
+
+    if (hitTimer > 0) hitTimer -= dt;
+
+    if (animState === 'sit') {
+      body.position.y = -0.34;
+      body.rotation.x = 0;
+      legL.rotation.x = -Math.PI * 0.48;
+      legR.rotation.x = -Math.PI * 0.48;
+      armL.rotation.x = -0.25;
+      armR.rotation.x = -0.25;
+      return;
+    }
+
+    body.position.y = 0;
+    if (animState === 'jump') {
+      body.rotation.x = 0.08;
+      legL.rotation.x = -0.35;
+      legR.rotation.x = 0.25;
+      armL.rotation.x = -0.7;
+      armR.rotation.x = -0.7;
+    } else if (animState === 'walk' || animState === 'sprint') {
+      const rate = animState === 'sprint' ? 13 : 8;
+      const amp = animState === 'sprint' ? 0.68 : 0.48;
+      walkCycle += dt * rate;
+      const swing = Math.sin(walkCycle) * amp;
+      body.rotation.x = animState === 'sprint' ? 0.12 : 0.03;
+      legL.rotation.x = swing;
+      legR.rotation.x = -swing;
+      armL.rotation.x = -swing * 0.85;
+      armR.rotation.x = hitTimer > 0 ? -1.4 : swing * 0.85;
+    } else {
+      // Idle breathing
+      body.rotation.x *= 0.82;
+      const breath = Math.sin(timeSec * 2.2) * 0.03;
+      legL.rotation.x *= 0.8;
+      legR.rotation.x *= 0.8;
+      armL.rotation.x = armL.rotation.x * 0.8 + breath;
+      armR.rotation.x = hitTimer > 0 ? -1.4 : armR.rotation.x * 0.8 - breath;
+    }
+  };
+
+  return { root, body, badgeMat, armL, armR, legL, legR, updateAnim, showChatBubble, triggerHitAnim };
+}

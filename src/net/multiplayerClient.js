@@ -40,6 +40,8 @@ export class MultiplayerClient {
     this.socket.on('smartboard:updated', (d) => this.callbacks.onSmartboardUpdated?.(d));
     this.socket.on('auditorium:updated', (d) => this.callbacks.onAuditoriumUpdated?.(d));
     this.socket.on('basketball:updated', (d) => this.callbacks.onBasketballUpdated?.(d));
+    this.socket.on('volleyball:updated', (d) => this.callbacks.onVolleyballUpdated?.(d));
+    this.socket.on('visitors:updated', (d) => this.callbacks.onVisitorsUpdated?.(d));
     this.socket.on('chat:message', (m) => this.callbacks.onChatMessage?.(m));
     this.socket.on('disconnect', () => { this.connected = false; });
   }
@@ -55,5 +57,6 @@ export class MultiplayerClient {
   sendSmartboardCycle(slideIndex) { this.emit('smartboard:cycle', { slideIndex }); }
   sendAuditoriumUpdate(patch) { this.emit('auditorium:update', patch); }
   sendBasketballUpdate(ball) { this.emit('basketball:update', ball); }
+  sendVolleyballUpdate(vb) { this.emit('volleyball:update', vb); }
   sendChat(text) { this.emit('chat:send', { text }); }
 }
