@@ -168,6 +168,7 @@ export class Basketball {
         this.vz *= 0.65;
         if (Math.abs(this.vy) > 0.65) {
           this.vy = Math.abs(this.vy) * 0.62;
+          this.audio?.playBallBounce();
         } else {
           this.vy = 0;
           this.vx = 0;
@@ -205,8 +206,9 @@ export class Basketball {
 }
 
 export function addInteriorLights(scene) {
-  const warmAmbient = new THREE.AmbientLight(0xfff5e4, 0.28);
+  const warmAmbient = new THREE.AmbientLight(0xfff5e4, 0.35);
   scene.add(warmAmbient);
+  return warmAmbient;
 }
 
 export function makeSlideTexture(slideIdx) {

@@ -137,18 +137,16 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
   for (let f = 1; f <= 3; f++) {
     const fy = FLOOR_Y[f];
     const sy = fy - SLAB_THICKNESS * 0.5;
-    // Visual slabs for North, West, East, South wings (leaving courtyard & stairwells open)
-    addBox(group, 64, SLAB_THICKNESS, 7.5, 0, sy, -25.25, matLib.whiteConcrete);
-    addBox(group, 8.5, SLAB_THICKNESS, 9.5, -27.75, sy, -16.75, matLib.whiteConcrete);
-    addBox(group, 49, SLAB_THICKNESS, 9.5, 7.5, sy, -16.75, matLib.whiteConcrete);
-    // West wing
-    addBox(group, 18, SLAB_THICKNESS, 27, -23, sy, 1.5, matLib.whiteConcrete);
-    // East wing
-    addBox(group, 18, SLAB_THICKNESS, 23.5, 23, sy, -0.25, matLib.whiteConcrete);
-    addBox(group, 12, SLAB_THICKNESS, 6, 26, sy, 14.5, matLib.whiteConcrete);
-    // South wing (Red-and-White Feature Wing)
-    addBox(group, 46, SLAB_THICKNESS, 17, -9, sy, 20.5, matLib.whiteConcrete);
-    addBox(group, 12, SLAB_THICKNESS, 11.5, 26, sy, 23.25, matLib.whiteConcrete);
+    // Visual slabs for North, West, East, South wings (glossy corridor tiles on interior floors)
+    const slabMat = matLib.interiorFloor;
+    addBox(group, 64, SLAB_THICKNESS, 7.5, 0, sy, -25.25, slabMat);
+    addBox(group, 8.5, SLAB_THICKNESS, 9.5, -27.75, sy, -16.75, slabMat);
+    addBox(group, 49, SLAB_THICKNESS, 9.5, 7.5, sy, -16.75, slabMat);
+    addBox(group, 18, SLAB_THICKNESS, 27, -23, sy, 1.5, slabMat);
+    addBox(group, 18, SLAB_THICKNESS, 23.5, 23, sy, -0.25, slabMat);
+    addBox(group, 12, SLAB_THICKNESS, 6, 26, sy, 14.5, slabMat);
+    addBox(group, 46, SLAB_THICKNESS, 17, -9, sy, 20.5, slabMat);
+    addBox(group, 12, SLAB_THICKNESS, 11.5, 26, sy, 23.25, slabMat);
 
     registerWalkableWings(fy, f === 3);
   }
@@ -359,7 +357,7 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
     const fy = FLOOR_Y[room.floor];
     const { x1, z1, x2, z2 } = room.bounds;
     const isRedWing = room.wing.includes('South') && !room.wing.includes('South-East');
-    const wallMat = isRedWing && room.doorSide === 'N' ? matLib.terracotta : matLib.whiteConcrete;
+    const wallMat = (isRedWing && room.doorSide === 'N') ? matLib.terracotta : matLib.corridorDado;
 
     // 4 walls of room; doorSide gets doorway gap
     const sides = [
@@ -407,6 +405,10 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
         const doorMesh = new THREE.Mesh(doorGeo, room.category === 'auditorium' ? matLib.darkGreyMetal : matLib.woodDoor);
         doorMesh.position.set(0.56, 1.125, 0);
         doorMesh.castShadow = true;
+        // Metallic door handle on both faces
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.12), matLib.steelPipe);
+        handle.position.set(0.96, 1.05, 0);
+        doorMesh.add(handle);
         pivot.add(doorMesh);
 
         // Start Auditorium door open for easy walkthrough; classroom/special doors start closed (press E to open!)

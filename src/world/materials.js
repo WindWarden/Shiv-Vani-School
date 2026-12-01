@@ -518,22 +518,102 @@ export function createNoticeBoardTexture() {
   return tex;
 }
 
+export function createTerracottaBumpTexture() {
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#444444';
+  ctx.fillRect(0, 0, 256, 256);
+  const bh = 24, bw = 64;
+  for (let r = 0; r < 12; r++) {
+    const off = (r % 2) * (bw / 2);
+    for (let col = -1; col < 5; col++) {
+      const v = 165 + ((r * 13 + col * 19) % 45);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(col * bw + off + 3, r * bh + 3, bw - 5, bh - 5);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  return tex;
+}
+
+export function createDadoWallTextures() {
+  // Lower 40% (~1.3m of 4m wall) glossy ceramic tiles + border strip + upper matte plaster
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d');
+  const rC = makeCanvas(256, 256);
+  const rCtx = rC.getContext('2d');
+
+  // Upper matte plaster (top 64%)
+  ctx.fillStyle = '#f1f5f9';
+  ctx.fillRect(0, 0, 256, 164);
+  rCtx.fillStyle = '#dadada'; // ~0.85 roughness
+  rCtx.fillRect(0, 0, 256, 164);
+
+  // Contrasting border strip
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(0, 164, 256, 8);
+  rCtx.fillStyle = '#666666';
+  rCtx.fillRect(0, 164, 256, 8);
+
+  // Lower glossy ceramic dado tiles (bottom 33%)
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(0, 172, 256, 84);
+  rCtx.fillStyle = '#2e2e2e'; // ~0.18 glossy roughness
+  rCtx.fillRect(0, 172, 256, 84);
+
+  const tw = 32, th = 21;
+  for (let y = 172; y < 256; y += th) {
+    for (let x = 0; x < 256; x += tw) {
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(x + 2, y + 2, tw - 3, th - 3);
+    }
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2, 1);
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const roughnessMap = new THREE.CanvasTexture(rC);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(2, 1);
+
+  return { map, roughnessMap };
+}
+
 export function createMaterialLibrary() {
   const breezewayTex = createBreezewayTileTexture();
   const courtyardTex = createCourtyardPavingTexture();
   const terracottaTex = createTerracottaTexture();
+  const terracottaBump = createTerracottaBumpTexture();
+  const dado = createDadoWallTextures();
   const graniteTex = createGraniteTexture();
   const dropCeilingTex = createDropCeilingTexture();
 
   return {
-    whiteConcrete: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.78 }),
-    whitePillar: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 }),
-    terracotta: new THREE.MeshStandardMaterial({ map: terracottaTex, roughness: 0.8 }),
-    terracottaSolid: new THREE.MeshStandardMaterial({ color: 0xa63a30, roughness: 0.8 }),
-    granite: new THREE.MeshStandardMaterial({ map: graniteTex, roughness: 0.45, metalness: 0.15 }),
+    whiteConcrete: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.82 }),
+    corridorDado: new THREE.MeshStandardMaterial({
+      map: dado.map,
+      roughnessMap: dado.roughnessMap,
+      bumpMap: dado.roughnessMap,
+      bumpScale: 0.012,
+      roughness: 1.0,
+      metalness: 0.05
+    }),
+    whitePillar: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 }),
+    terracotta: new THREE.MeshStandardMaterial({
+      map: terracottaTex,
+      bumpMap: terracottaBump,
+      bumpScale: 0.035,
+      roughness: 0.85
+    }),
+    terracottaSolid: new THREE.MeshStandardMaterial({ color: 0xa63a30, roughness: 0.82 }),
+    granite: new THREE.MeshStandardMaterial({ map: graniteTex, roughness: 0.32, metalness: 0.2 }),
     courtyardFloor: new THREE.MeshStandardMaterial({ map: courtyardTex, roughness: 0.85 }),
-    breezewayFloor: new THREE.MeshStandardMaterial({ map: breezewayTex, roughness: 0.25, metalness: 0.1 }),
-    interiorFloor: new THREE.MeshStandardMaterial({ color: 0xdbe0e6, roughness: 0.6 }),
+    breezewayFloor: new THREE.MeshStandardMaterial({ map: breezewayTex, roughness: 0.2, metalness: 0.08 }),
+    interiorFloor: new THREE.MeshStandardMaterial({ map: breezewayTex, color: 0xe2e8f0, roughness: 0.22, metalness: 0.05 }),
     stairStep: new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.75 }),
     darkGreyMetal: new THREE.MeshStandardMaterial({ color: 0x333942, roughness: 0.45, metalness: 0.55 }),
     steelPipe: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.28, metalness: 0.8 }),

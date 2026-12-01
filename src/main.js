@@ -6,6 +6,7 @@ import { buildCampusStructure } from './world/campusStructure.js';
 import { buildRoomInteriors } from './world/roomInteriors.js';
 import { buildTeacherNPCs } from './world/teacherNpcs.js';
 import { DayNightCycle } from './world/dayNightCycle.js';
+import { NightHorrorSystem } from './world/nightHorror.js';
 import { createStudentCharacter } from './player/studentCharacter.js';
 import { PlayerController } from './player/playerController.js';
 import { TELEPORT_POINTS } from './world/campusData.js';
@@ -41,6 +42,23 @@ renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xbae6fd, 0.0042);
 
+// Lightweight procedural PMREM environment cubemap for PBR specular reflections
+{
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.add(new THREE.HemisphereLight(0xbae6fd, 0x94a3b8, 1.3));
+  const envWall = new THREE.Mesh(
+    new THREE.BoxGeometry(10, 10, 10),
+    new THREE.MeshBasicMaterial({ color: 0xe2e8f0, side: THREE.BackSide })
+  );
+  envScene.add(envWall);
+  const rt = pmrem.fromScene(envScene, 0.04);
+  scene.environment = rt.texture;
+  envWall.geometry.dispose();
+  envWall.material.dispose();
+  pmrem.dispose();
+}
+
 const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 220);
 
 const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x64748b, 0.85);
@@ -54,11 +72,11 @@ sunLight.shadow.camera.top = 45; sunLight.shadow.camera.bottom = -45;
 sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 140;
 sunLight.shadow.bias = -0.0005;
 scene.add(sunLight);
-scene.add(new THREE.AmbientLight(0xf8fafc, 0.35));
-addInteriorLights(scene);
+const interiorAmbient = addInteriorLights(scene);
 
-// ==================== DAY / NIGHT CYCLE & WORLD ====================
-const dayNight = new DayNightCycle(scene, sunLight, hemiLight);
+// ==================== DAY / NIGHT CYCLE & HORROR ====================
+const dayNight = new DayNightCycle(scene, sunLight, hemiLight, interiorAmbient);
+const nightHorror = new NightHorrorSystem(scene);
 const matLib = createMaterialLibrary();
 const physics = new PhysicsWorld();
 const audio = new AudioManager();
@@ -73,7 +91,10 @@ const { updateFans, setRoomLight, updateRoomLights } = buildRoomInteriors(
   matLib,
   physics,
   onInteractModal,
-  (roomId, on) => mp.sendLightToggle(roomId, on)
+  (roomId, on) => {
+    audio.playSwitchClick();
+    mp.sendLightToggle(roomId, on);
+  }
 );
 buildTeacherNPCs(scene, physics, onInteractModal);
 
@@ -89,7 +110,8 @@ let flashlightOn = false;
 
 const toggleFlashlight = () => {
   flashlightOn = !flashlightOn;
-  flashlight.intensity = flashlightOn ? 3.2 : 0;
+  flashlight.intensity = flashlightOn ? 3.4 : 0;
+  audio.playSwitchClick();
   return flashlightOn;
 };
 
@@ -146,6 +168,7 @@ const mp = new MultiplayerClient({
   onChatMessage: (m) => {
     hud?.addChatMsg(m);
     if (!m.system && m.text) {
+      audio.playChatDing();
       if (m.id === mp.selfId) student.showChatBubble(m.text);
       else remoteP.showBubble(m.id, m.text);
     }
@@ -201,6 +224,7 @@ const phone = new InGamePhone(scene, renderer, {
   onOpenDirectory: () => hud.toggleDirectory(true),
   onOpenChat: () => hud.toggleChat(true),
   onToggleFlashlight: toggleFlashlight,
+  onCameraSnap: () => audio.playCameraSnap(),
   onGraphicsChange: (quality) => {
     if (quality === 'low') {
       renderer.setPixelRatio(1.0);
@@ -236,6 +260,10 @@ const controller = new PlayerController(
     if (nearestInteractable) {
       if (nearestInteractable.id === 'BASKETBALL' && basketball.carrierId === 'local') {
         student.triggerHitAnim();
+      } else if (nearestInteractable.id.startsWith('DOOR-')) {
+        audio.playDoorSound(false);
+      } else if (nearestInteractable.id === 'MAIN-GATE' || nearestInteractable.id === 'BREEZEWAY-SWING-GATE') {
+        audio.playDoorSound(true);
       }
       nearestInteractable.onInteract();
     }
@@ -246,6 +274,11 @@ document.getElementById('btn-chat-toggle').addEventListener('click', () => hud.t
 document.getElementById('btn-phone-toggle').addEventListener('click', () => phone.toggle());
 document.getElementById('btn-touch-toggle').addEventListener('click', () => {
   touchControls.setEnabled(!touchControls.enabled);
+});
+const muteBtn = document.getElementById('btn-mute-toggle');
+muteBtn?.addEventListener('click', () => {
+  const muted = audio.toggleMute();
+  muteBtn.textContent = muted ? '🔇' : '🔊';
 });
 
 window.addEventListener('keydown', (e) => {
@@ -349,6 +382,8 @@ function maybeBroadcastMove(now) {
 // ==================== MAIN LOOP ====================
 let lastTime = performance.now();
 let fpsAcc = 0, fpsFrames = 0, currentFps = 60;
+let stepTimer = 0;
+let wasGrounded = true;
 
 function animate(now) {
   requestAnimationFrame(animate);
@@ -404,6 +439,29 @@ function animate(now) {
   const timeSec = now * 0.001;
   dayNight.update(Date.now());
   updateRoomLights(controller.position, dayNight.nightFactor);
+  nightHorror.update(dt, timeSec, dayNight.nightFactor, controller.position, controller.yaw, flashlightOn);
+
+  // Surface-aware footsteps, landing thud, corridor echo & night horror drone
+  const p = controller.position;
+  const inCourtyard = p.x >= -14 && p.x <= 14 && p.z >= -12 && p.z <= 12 && p.y < 1.5;
+  const isOutdoors = inCourtyard || p.z > 29.2 || p.z < -29.2;
+  const isIndoors = !isOutdoors;
+  audio.setIndoors(isIndoors);
+  audio.updateNightAmbiance(dayNight.nightFactor, dt);
+
+  if (!wasGrounded && controller.grounded) audio.playLandThud(isIndoors);
+  wasGrounded = controller.grounded;
+
+  if (!seatedSeat && controller.isMoving && controller.grounded && !blockingModal) {
+    stepTimer -= dt;
+    if (stepTimer <= 0) {
+      stepTimer = controller.sprinting ? 0.30 : 0.45;
+      audio.playFootstep(isIndoors, controller.sprinting);
+    }
+  } else {
+    stepTimer = 0.08;
+  }
+
   volleyball.tick(dt);
   updateFans(timeSec);
   updateFlag(timeSec);

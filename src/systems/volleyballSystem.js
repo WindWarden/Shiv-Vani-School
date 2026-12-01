@@ -251,6 +251,7 @@ export class VolleyballSystem {
       this.active = true;
       this.x = -8.5; this.y = 1.4; this.z = COURT.centerZ;
       this.vx = 5.5; this.vy = 5.2; this.vz = 0;
+      this.audio?.playWhistle();
     } else if (act.action === 'stop') {
       this.matchRunning = false;
       this.active = false;

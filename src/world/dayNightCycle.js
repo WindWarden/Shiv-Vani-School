@@ -3,10 +3,11 @@ import * as THREE from 'three';
 const CYCLE_SECONDS = 600; // 5 min Day + 5 min Night
 
 export class DayNightCycle {
-  constructor(scene, sunLight, hemiLight) {
+  constructor(scene, sunLight, hemiLight, ambientLight) {
     this.scene = scene;
     this.sunLight = sunLight;
     this.hemiLight = hemiLight;
+    this.ambientLight = ambientLight;
     this.epochMs = Date.now();
     this.nightFactor = 0;
 
@@ -112,18 +113,24 @@ export class DayNightCycle {
     // Stars twinkle
     this.starMat.opacity = Math.max(0, (this.nightFactor - 0.25) / 0.75) * (0.8 + Math.sin(nowMs * 0.003) * 0.2);
 
-    // Directional & Hemisphere light
+    // Directional, Hemisphere & Ambient light (drops to ~2% pitch-dark at midnight)
     if (sinP >= -0.05) {
       this.sunLight.position.set(cosP * 55, Math.max(12, sinP * 60), 28);
       this.sunLight.color.setHex(0xfffbeb).lerp(new THREE.Color(0xfdba74), sunsetFactor * 0.6);
-      this.sunLight.intensity = THREE.MathUtils.lerp(1.45, 0.45, sunsetFactor);
+      this.sunLight.intensity = THREE.MathUtils.lerp(1.45, 0.35, sunsetFactor);
     } else {
       this.sunLight.position.set(-cosP * 45, Math.max(18, -sinP * 55), -25);
-      this.sunLight.color.setHex(0x93c5fd);
-      this.sunLight.intensity = 0.35;
+      this.sunLight.color.setHex(0x64748b);
+      this.sunLight.intensity = 0.04;
     }
 
-    this.hemiLight.intensity = THREE.MathUtils.lerp(0.88, 0.26, this.nightFactor);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(0.88, 0.03, this.nightFactor);
+    if (this.ambientLight) {
+      this.ambientLight.intensity = THREE.MathUtils.lerp(0.38, 0.02, this.nightFactor);
+    }
+    if (this.scene.fog && typeof this.scene.fog.density === 'number') {
+      this.scene.fog.density = THREE.MathUtils.lerp(0.004, 0.015, this.nightFactor);
+    }
 
     // Auto toggle courtyard floodlights & corridor tube lights at dusk/night
     const fixtureOn = this.nightFactor > 0.35;

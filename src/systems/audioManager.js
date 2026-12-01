@@ -1,26 +1,93 @@
-// Web Audio synthesis for Music Centre instruments
+// Procedural Web Audio Sound Engine with Corridor Reverb & Night Horror Ambiance
 export class AudioManager {
   constructor() {
     this._ctx = null;
+    this._master = null;
+    this._dry = null;
+    this._wet = null;
+    this._convolver = null;
+    this._muted = false;
+    this._indoors = false;
+    this._droneGain = null;
+    this._droneStarted = false;
+    this._chimeTimer = 10;
+
+    const unlock = () => {
+      this._getCtx();
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('touchstart', unlock);
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+    window.addEventListener('touchstart', unlock, { passive: true });
   }
 
   _getCtx() {
     if (!this._ctx) {
-      this._ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      this._ctx = new AC();
+      this._master = this._ctx.createGain();
+      this._master.gain.value = this._muted ? 0 : 0.8;
+      this._master.connect(this._ctx.destination);
+
+      this._dry = this._ctx.createGain();
+      this._dry.gain.value = 0.85;
+      this._dry.connect(this._master);
+
+      // Lightweight procedural 1.0s Corridor / Hall Reverb Impulse
+      this._convolver = this._ctx.createConvolver();
+      const sr = this._ctx.sampleRate;
+      const len = Math.floor(sr * 1.0);
+      const ir = this._ctx.createBuffer(2, len, sr);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = ir.getChannelData(ch);
+        for (let i = 0; i < len; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8);
+        }
+      }
+      this._convolver.buffer = ir;
+      this._wet = this._ctx.createGain();
+      this._wet.gain.value = 0.04;
+      this._convolver.connect(this._wet);
+      this._wet.connect(this._master);
     }
     if (this._ctx.state === 'suspended') {
-      this._ctx.resume();
+      this._ctx.resume().catch(() => {});
     }
     return this._ctx;
   }
 
-  _beep(freq, type = 'sine', duration = 0.3, gain = 0.35, decay = 0.25) {
+  toggleMute() {
+    this._muted = !this._muted;
+    if (this._master && this._ctx) {
+      this._master.gain.setTargetAtTime(this._muted ? 0 : 0.8, this._ctx.currentTime, 0.03);
+    }
+    return this._muted;
+  }
+
+  setIndoors(indoors) {
+    if (this._indoors === indoors) return;
+    this._indoors = indoors;
+    if (this._wet && this._ctx) {
+      this._wet.gain.setTargetAtTime(indoors ? 0.4 : 0.04, this._ctx.currentTime, 0.08);
+    }
+  }
+
+  _routeNode(node, useReverb = true) {
+    node.connect(this._dry);
+    if (useReverb && this._convolver) node.connect(this._convolver);
+  }
+
+  _beep(freq, type = 'sine', duration = 0.3, gain = 0.3, decay = 0.25, reverb = false) {
     try {
       const ctx = this._getCtx();
+      if (!ctx) return;
       const osc = ctx.createOscillator();
       const vol = ctx.createGain();
       osc.connect(vol);
-      vol.connect(ctx.destination);
+      this._routeNode(vol, reverb);
       osc.type = type;
       osc.frequency.setValueAtTime(freq, ctx.currentTime);
       vol.gain.setValueAtTime(gain, ctx.currentTime);
@@ -30,45 +97,121 @@ export class AudioManager {
     } catch {}
   }
 
+  playFootstep(indoors, sprinting) {
+    try {
+      const ctx = this._getCtx();
+      if (!ctx) return;
+      const len = Math.floor(ctx.sampleRate * 0.065);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = indoors ? 'bandpass' : 'lowpass';
+      filter.frequency.value = indoors ? 1350 : 380;
+      filter.Q.value = indoors ? 1.8 : 1.0;
+
+      const vol = ctx.createGain();
+      vol.gain.value = (sprinting ? 0.22 : 0.14) * (indoors ? 1.15 : 0.9);
+
+      src.connect(filter);
+      filter.connect(vol);
+      this._routeNode(vol, indoors);
+      src.start();
+    } catch {}
+  }
+
+  playLandThud(indoors) {
+    this._beep(72, 'sine', 0.14, 0.26, 0.12, indoors);
+  }
+
+  playDoorSound(isGate = false) {
+    if (isGate) {
+      this._beep(140, 'sawtooth', 0.28, 0.15, 0.26, true);
+    } else {
+      this._beep(210, 'triangle', 0.16, 0.18, 0.14, true);
+      setTimeout(() => this._beep(420, 'square', 0.05, 0.08, 0.04, true), 90);
+    }
+  }
+
+  playSwitchClick() {
+    this._beep(1450, 'square', 0.035, 0.14, 0.03, false);
+  }
+
+  playCameraSnap() {
+    this._beep(1800, 'triangle', 0.04, 0.16, 0.035, false);
+    setTimeout(() => this._beep(900, 'square', 0.03, 0.1, 0.025, false), 45);
+  }
+
+  playChatDing() {
+    this._beep(660, 'sine', 0.12, 0.1, 0.1, false);
+  }
+
+  playWhistle() {
+    try {
+      const ctx = this._getCtx();
+      if (!ctx) return;
+      const osc = ctx.createOscillator();
+      const vol = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(2650, ctx.currentTime);
+      osc.frequency.setValueAtTime(2780, ctx.currentTime + 0.08);
+      vol.gain.setValueAtTime(0.14, ctx.currentTime);
+      vol.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+      osc.connect(vol);
+      this._routeNode(vol, false);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.32);
+    } catch {}
+  }
+
+  playBallBounce() {
+    this._beep(115, 'sine', 0.11, 0.2, 0.09, false);
+  }
+
   playGuitar(noteIdx = 0) {
     const freqs = [82.4, 110, 146.8, 196, 246.9, 329.6];
-    this._beep(freqs[noteIdx % freqs.length], 'sawtooth', 0.6, 0.3, 0.55);
+    this._beep(freqs[noteIdx % freqs.length], 'sawtooth', 0.6, 0.28, 0.55, true);
   }
 
   playTabla() {
-    this._beep(80, 'sine', 0.18, 0.5, 0.15);
-    setTimeout(() => this._beep(120, 'sine', 0.1, 0.3, 0.09), 80);
+    this._beep(80, 'sine', 0.18, 0.45, 0.15, true);
+    setTimeout(() => this._beep(120, 'sine', 0.1, 0.25, 0.09, true), 80);
   }
 
   playKeyboard(noteIdx = 0) {
     const freqs = [261.6, 293.7, 329.6, 349.2, 392, 440, 493.9, 523.3];
-    this._beep(freqs[noteIdx % freqs.length], 'triangle', 0.45, 0.35, 0.4);
+    this._beep(freqs[noteIdx % freqs.length], 'triangle', 0.45, 0.32, 0.4, true);
   }
 
   playDrums() {
-    this._beep(60, 'sine', 0.15, 0.6, 0.12);
-    this._beep(3000, 'square', 0.08, 0.2, 0.06);
+    this._beep(60, 'sine', 0.15, 0.5, 0.12, true);
+    this._beep(3000, 'square', 0.08, 0.16, 0.06, true);
   }
 
   playBrass() {
-    this._beep(233.1, 'square', 0.5, 0.25, 0.45);
+    this._beep(233.1, 'square', 0.5, 0.22, 0.45, true);
   }
 
   playClickSound() {
-    this._beep(1200, 'square', 0.04, 0.12, 0.03);
+    this.playSwitchClick();
   }
 
   playBubble() {
     try {
       const ctx = this._getCtx();
+      if (!ctx) return;
       const osc = ctx.createOscillator();
       const vol = ctx.createGain();
       osc.connect(vol);
-      vol.connect(ctx.destination);
+      this._routeNode(vol, false);
       osc.type = 'sine';
       osc.frequency.setValueAtTime(400, ctx.currentTime);
       osc.frequency.exponentialRampToValueAtTime(900, ctx.currentTime + 0.12);
-      vol.gain.setValueAtTime(0.25, ctx.currentTime);
+      vol.gain.setValueAtTime(0.22, ctx.currentTime);
       vol.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.14);
       osc.start(ctx.currentTime);
       osc.stop(ctx.currentTime + 0.14);
@@ -77,14 +220,15 @@ export class AudioManager {
 
   playHoopScore() {
     const ctx = this._getCtx();
+    if (!ctx) return;
     for (const [f, t] of [[523, 0], [659, 0.1], [784, 0.2]]) {
       const osc = ctx.createOscillator();
       const vol = ctx.createGain();
       osc.connect(vol);
-      vol.connect(ctx.destination);
+      this._routeNode(vol, false);
       osc.frequency.value = f;
       osc.type = 'triangle';
-      vol.gain.setValueAtTime(0.3, ctx.currentTime + t);
+      vol.gain.setValueAtTime(0.25, ctx.currentTime + t);
       vol.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.3);
       osc.start(ctx.currentTime + t);
       osc.stop(ctx.currentTime + t + 0.35);
@@ -94,19 +238,55 @@ export class AudioManager {
   playSchoolBell() {
     try {
       const ctx = this._getCtx();
+      if (!ctx) return;
       for (let i = 0; i < 4; i++) {
         const t = ctx.currentTime + i * 0.18;
         const osc = ctx.createOscillator();
         const vol = ctx.createGain();
         osc.connect(vol);
-        vol.connect(ctx.destination);
+        this._routeNode(vol, true);
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(1180, t);
-        vol.gain.setValueAtTime(0.32, t);
+        vol.gain.setValueAtTime(0.28, t);
         vol.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
         osc.start(t);
         osc.stop(t + 0.3);
       }
     } catch {}
+  }
+
+  updateNightAmbiance(nightFactor, dt) {
+    if (!this._ctx || this._ctx.state !== 'running') return;
+    if (!this._droneStarted && nightFactor > 0.3) {
+      this._droneStarted = true;
+      this._droneGain = this._ctx.createGain();
+      this._droneGain.gain.value = 0;
+      const lp = this._ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 180;
+      this._droneGain.connect(lp);
+      lp.connect(this._master);
+
+      for (const freq of [55, 56.4]) {
+        const o = this._ctx.createOscillator();
+        o.type = 'triangle';
+        o.frequency.value = freq;
+        o.connect(this._droneGain);
+        o.start();
+      }
+    }
+    if (this._droneGain) {
+      const target = nightFactor > 0.35 ? nightFactor * 0.055 : 0;
+      this._droneGain.gain.setTargetAtTime(target, this._ctx.currentTime, 0.8);
+    }
+    if (nightFactor > 0.55) {
+      this._chimeTimer -= dt;
+      if (this._chimeTimer <= 0) {
+        this._chimeTimer = 14 + Math.random() * 10;
+        const notes = [440, 415.3, 392, 349.2];
+        const n = notes[Math.floor(Math.random() * notes.length)];
+        this._beep(n, 'sine', 0.9, 0.045, 0.85, true);
+      }
+    }
   }
 }

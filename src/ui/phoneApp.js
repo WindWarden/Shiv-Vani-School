@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 
 export class InGamePhone {
-  constructor(scene, renderer, { onOpenMap, onOpenDirectory, onOpenChat, onToggleFlashlight, onGraphicsChange }) {
+  constructor(scene, renderer, { onOpenMap, onOpenDirectory, onOpenChat, onToggleFlashlight, onCameraSnap, onGraphicsChange }) {
     this.scene = scene;
     this.renderer = renderer;
     this.onOpenMap = onOpenMap;
     this.onOpenDirectory = onOpenDirectory;
     this.onOpenChat = onOpenChat;
     this.onToggleFlashlight = onToggleFlashlight;
+    this.onCameraSnap = onCameraSnap;
     this.onGraphicsChange = onGraphicsChange;
 
     this.isOpen = false;
@@ -92,6 +93,7 @@ export class InGamePhone {
   }
 
   _capturePhoto() {
+    this.onCameraSnap?.();
     this.camCanvas.toBlob((blob) => {
       if (!blob) return;
       if (this._lastObjUrl) URL.revokeObjectURL(this._lastObjUrl);

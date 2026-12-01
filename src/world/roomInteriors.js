@@ -14,11 +14,13 @@ export function buildRoomInteriors(scene, matLib, physics, onInteract, onLightTo
   const group = new THREE.Group();
   group.name = 'RoomInteriors';
 
-  // Pooled PointLights (max 3 active lights, dynamically positioned to player's current room!)
+  // Pooled PointLights (5 real lights with distance 22, dynamically assigned to nearest lit classrooms!)
   const pooledLights = [
-    new THREE.PointLight(0xfff1d6, 0, 14, 1.8),
-    new THREE.PointLight(0xfff1d6, 0, 14, 1.8),
-    new THREE.PointLight(0xfff1d6, 0, 14, 1.8)
+    new THREE.PointLight(0xffe6b3, 0, 22, 1.45),
+    new THREE.PointLight(0xffe6b3, 0, 22, 1.45),
+    new THREE.PointLight(0xffe6b3, 0, 22, 1.45),
+    new THREE.PointLight(0xffe6b3, 0, 22, 1.45),
+    new THREE.PointLight(0xffe6b3, 0, 22, 1.45)
   ];
   pooledLights.forEach((l) => scene.add(l));
   const roomLightsMap = new Map(); // roomId -> { on, ledMat, spillMesh, switchMesh, cx, fy, cz }
@@ -61,7 +63,7 @@ export function buildRoomInteriors(scene, matLib, physics, onInteract, onLightTo
   const smartBoardGeo = new THREE.PlaneGeometry(2.4, 1.15);
   const switchGeo = new THREE.BoxGeometry(0.12, 0.18, 0.05);
   const ledPanelGeo = new THREE.BoxGeometry(1.6, 0.05, 0.45);
-  const spillGeo = new THREE.PlaneGeometry(2.2, 2.2);
+  const spillGeo = new THREE.PlaneGeometry(4.6, 4.6);
 
   for (const room of CAMPUS_ROOMS) {
     const fy = FLOOR_Y[room.floor];
@@ -84,13 +86,20 @@ export function buildRoomInteriors(scene, matLib, physics, onInteract, onLightTo
       led.position.set(cx, fy + WALL_HEIGHT - 0.04, cz);
       group.add(led);
 
-      // Warm balcony/corridor light-spill decal outside door/window when light is ON at night
-      const spillMat = new THREE.MeshBasicMaterial({ map: matLib.contactShadow.map, color: 0xfef08a, transparent: true, opacity: 0, depthWrite: false });
+      // Warm additive floor light-spill decal extending into corridor/courtyard at night
+      const spillMat = new THREE.MeshBasicMaterial({
+        map: matLib.contactShadow.map,
+        color: 0xffd27d,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false
+      });
       const spill = new THREE.Mesh(spillGeo, spillMat);
       spill.rotation.x = -Math.PI / 2;
-      const outX = room.doorSide === 'W' ? -1.4 : (room.doorSide === 'E' ? 1.4 : 0);
-      const outZ = room.doorSide === 'N' ? -1.4 : (room.doorSide === 'S' ? 1.4 : 0);
-      spill.position.set(dp.x + outX, fy + 0.025, dp.z + outZ);
+      const outX = room.doorSide === 'W' ? -2.1 : (room.doorSide === 'E' ? 2.1 : 0);
+      const outZ = room.doorSide === 'N' ? -2.1 : (room.doorSide === 'S' ? 2.1 : 0);
+      spill.position.set(dp.x + outX, fy + 0.03, dp.z + outZ);
       group.add(spill);
 
       const swMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x22c55e, emissiveIntensity: 0.4 });
@@ -623,28 +632,29 @@ export function buildRoomInteriors(scene, matLib, physics, onInteract, onLightTo
   };
 
   const updateRoomLights = (playerPos, nightFactor) => {
-    // Update ceiling LEDs & night window-spill decals
+    // Update ceiling LEDs & additive corridor light-spill decals
+    const litCandidates = [];
     for (const st of roomLightsMap.values()) {
-      st.ledMat.emissiveIntensity = st.on ? (0.65 + nightFactor * 0.85) : 0.02;
-      st.spillMat.opacity = st.on ? nightFactor * 0.45 : 0;
-    }
-
-    // Move pooled PointLight #0 to player's current room if its light is ON
-    let activeRoom = null;
-    const floor = Math.max(0, Math.min(3, Math.floor((playerPos.y + 0.5) / 4.2)));
-    for (const st of roomLightsMap.values()) {
-      if (st.room.floor !== floor) continue;
-      const b = st.room.bounds;
-      if (playerPos.x >= b.x1 && playerPos.x <= b.x2 && playerPos.z >= b.z1 && playerPos.z <= b.z2) {
-        activeRoom = st;
-        break;
+      st.ledMat.emissiveIntensity = st.on ? (0.7 + nightFactor * 1.1) : 0.02;
+      st.spillMat.opacity = st.on ? nightFactor * 0.5 : 0;
+      if (st.on) {
+        const dx = st.cx - playerPos.x;
+        const dy = (st.fy - playerPos.y) * 2.2;
+        const dz = st.cz - playerPos.z;
+        litCandidates.push({ st, d2: dx * dx + dy * dy + dz * dz });
       }
     }
-    if (activeRoom && activeRoom.on) {
-      pooledLights[0].position.set(activeRoom.cx, activeRoom.fy + 3.4, activeRoom.cz);
-      pooledLights[0].intensity = 0.5 + nightFactor * 1.35;
-    } else {
-      pooledLights[0].intensity = 0;
+
+    litCandidates.sort((a, b) => a.d2 - b.d2);
+    const baseIntensity = 0.55 + nightFactor * 2.2;
+    for (let i = 0; i < pooledLights.length; i++) {
+      const cand = litCandidates[i];
+      if (cand && cand.d2 < 650) {
+        pooledLights[i].position.set(cand.st.cx, cand.st.fy + 3.2, cand.st.cz);
+        pooledLights[i].intensity = baseIntensity;
+      } else {
+        pooledLights[i].intensity = 0;
+      }
     }
   };
 
