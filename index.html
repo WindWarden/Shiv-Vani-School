@@ -53,6 +53,7 @@
           </button>
           <button id="btn-mute-toggle" class="icon-fab" title="Mute / Unmute Audio">🔊</button>
           <span id="hud-players" class="pill players-pill">1 Online</span>
+          <span id="relic-badge" class="pill hidden" style="background:#d97706;color:#fff;">🏆 1981 Relic</span>
         </div>
         <div id="chat-preview-stack" class="chat-preview-stack"></div>
         <div class="hud-panel location-card">
@@ -181,8 +182,9 @@
         </div>
       </div>
 
-      <!-- ======= JUMPSCARE SCREEN FLASH ======= -->
+      <!-- ======= JUMPSCARE SCREEN FLASH & TRANSITION ======= -->
       <div id="jumpscare-flash" class="hidden"></div>
+      <div id="transition-overlay" class="hidden">Crawling into the dark...</div>
 
       <!-- ======= INTERACTION MODAL ======= -->
       <div id="interaction-modal" class="modal hidden">

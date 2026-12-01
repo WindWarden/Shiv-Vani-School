@@ -131,8 +131,10 @@ export class PlayerController {
 
     // Collision
     this.physics.resolveHorizontal(this.position, 0.34, 1.65);
-    this.position.x = Math.max(-44, Math.min(44, this.position.x));
-    this.position.z = Math.max(-37, Math.min(43, this.position.z));
+    if (this.position.y > -5) {
+      this.position.x = Math.max(-44, Math.min(44, this.position.x));
+      this.position.z = Math.max(-37, Math.min(43, this.position.z));
+    }
 
     // Ground
     const groundY = this.physics.getGroundHeight(this.position.x, this.position.z, this.position.y, 0.72);

@@ -75,7 +75,8 @@ export class StageVisitorBoard {
     ctx.font = '15px Arial';
     this.visitors.active.slice(0, 8).forEach((p, i) => {
       ctx.fillStyle = HOUSE_HEX[p.house] || '#ffffff';
-      ctx.fillText(`● ${p.name}`, 20, 100 + i * 24);
+      const suffix = p.zone === 'underground' ? ' (Basement)' : '';
+      ctx.fillText(`● ${p.name}${suffix}`, 20, 100 + i * 24);
     });
 
     // Divider

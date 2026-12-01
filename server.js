@@ -78,7 +78,8 @@ function getVisitorPayload() {
     active: Array.from(worldState.players.values()).map((p) => ({
       id: p.id,
       name: p.name,
-      house: p.house
+      house: p.house,
+      zone: p.zone || 'school'
     })),
     past: worldState.pastVisitors
   };
@@ -138,6 +139,7 @@ io.on('connection', (socket) => {
       name: cleanName,
       house,
       gender,
+      zone: 'school',
       x: -7.5, y: 0, z: 34.5, yaw: 0,
       anim: 'idle',
       seatId: null,
@@ -180,10 +182,13 @@ io.on('connection', (socket) => {
     p.yaw = Math.round((Number(data.yaw) || 0) * 100) / 100;
     p.anim = String(data.anim || 'idle').slice(0, 12);
     p.heldItem = String(data.heldItem || 'none').slice(0, 16);
+    const prevZone = p.zone;
+    p.zone = data.zone === 'underground' ? 'underground' : 'school';
+    if (p.zone !== prevZone) io.emit('visitors:updated', getVisitorPayload());
     dirtyPlayers.set(socket.id, {
       id: socket.id,
       x: p.x, y: p.y, z: p.z, yaw: p.yaw,
-      anim: p.anim, seatId: p.seatId, heldItem: p.heldItem
+      anim: p.anim, seatId: p.seatId, heldItem: p.heldItem, zone: p.zone
     });
   });
 

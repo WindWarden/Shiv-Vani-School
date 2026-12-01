@@ -10,7 +10,7 @@ function addBox(parent, w, h, d, x, y, z, mat, castShadow = false, receiveShadow
   return m;
 }
 
-export function buildRoomInteriors(scene, matLib, physics, onInteract, onLightToggle) {
+export function buildRoomInteriors(scene, matLib, physics, onInteract, onLightToggle, onEnterVent) {
   const group = new THREE.Group();
   group.name = 'RoomInteriors';
 
@@ -551,6 +551,23 @@ export function buildRoomInteriors(scene, matLib, physics, onInteract, onLightTo
             body: `<p>${room.description}</p>`
           })
       });
+
+      // Secret Ventilation Grate low on wall behind Ground Floor Reception Desk
+      if (room.id === 'ADMIN-RECEPTION') {
+        addBox(group, 0.92, 0.68, 0.08, cx, fy + 0.42, z2 - 0.1, matLib.darkGreyMetal);
+        for (let vy = 0.22; vy <= 0.62; vy += 0.1) {
+          addBox(group, 0.78, 0.03, 0.1, cx, fy + vy, z2 - 0.1, matLib.steelPipe);
+        }
+        physics.addInteractable({
+          id: 'RECEPTION-VENT',
+          x: cx,
+          y: fy,
+          z: z2 - 0.55,
+          radius: 1.85,
+          label: 'Inspect Metal Vent Grate',
+          onInteract: () => onEnterVent?.()
+        });
+      }
     } else if (room.category === 'washroom') {
       // Tiled washroom floor & bright ceiling LED strip
       const tileMat = new THREE.MeshStandardMaterial({

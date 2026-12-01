@@ -59,7 +59,8 @@ export class RemotePlayers {
       target: { x: p.x || 0, y: p.y || 0, z: p.z || 0, yaw: p.yaw || 0 },
       current: { x: p.x || 0, y: p.y || 0, z: p.z || 0, yaw: p.yaw || 0 },
       anim: p.anim || 'idle',
-      seatId: p.seatId || null
+      seatId: p.seatId || null,
+      zone: p.zone || 'school'
     });
   }
 
@@ -72,6 +73,7 @@ export class RemotePlayers {
     entry.target.yaw = data.yaw;
     entry.anim = data.anim || 'idle';
     entry.seatId = data.seatId || null;
+    if (data.zone) entry.zone = data.zone;
   }
 
   showBubble(playerId, text) {
@@ -86,11 +88,13 @@ export class RemotePlayers {
     this.players.delete(id);
   }
 
-  tick(dt) {
+  tick(dt, localZone = 'school') {
     this._time += dt;
     const lerp = Math.min(1, dt * 14);
     for (const [, entry] of this.players) {
       const { char, target, current } = entry;
+      char.root.visible = (entry.zone || 'school') === localZone;
+      if (!char.root.visible) continue;
       current.x += (target.x - current.x) * lerp;
       current.y += (target.y - current.y) * lerp;
       current.z += (target.z - current.z) * lerp;

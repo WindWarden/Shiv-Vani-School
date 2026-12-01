@@ -210,6 +210,16 @@ export class CampusHUD {
   }
 
   detectLocation(pos) {
+    if (pos.y < -10) {
+      let zone = 'The Forgotten Basement';
+      let meta = 'Use Flashlight (F) or Night Vision • Find the 1981 Relic';
+      if (pos.z < 6) zone = 'Zone 1 • Ventilation Shaft (Exit Ladder)';
+      else if (pos.z < 24) zone = 'Zone 2 • Rusted Boiler Corridor';
+      else if (pos.z < 34) zone = 'Zone 3 • 1981 Detention Classroom';
+      else if (pos.z < 54) zone = 'Zone 4 • Pillar Labyrinth (Stalker!)';
+      else zone = "Zone 5 • Principal's Vault";
+      return { floor: 0, zone, meta, customFloor: 'Underground' };
+    }
     const floor = Math.max(0, Math.min(3, Math.floor((pos.y + 0.5) / FLOOR_HEIGHT)));
     for (const r of CAMPUS_ROOMS) {
       if (r.floor !== floor) continue;
@@ -232,7 +242,7 @@ export class CampusHUD {
 
   update(pos, yaw, firstPerson, nearestInteractable, fps, remotePlayersMap, ghostsList) {
     const loc = this.detectLocation(pos);
-    const floorTxt = FLOOR_NAMES[loc.floor];
+    const floorTxt = loc.customFloor || FLOOR_NAMES[loc.floor];
     const camTxt = firstPerson ? '1st Person (V)' : '3rd Person (V)';
     const fpsTxt = `${fps} FPS`;
 

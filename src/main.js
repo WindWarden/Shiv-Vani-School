@@ -85,9 +85,9 @@ const nightHorror = new NightHorrorSystem(scene, audio);
 let hud;
 const onInteractModal = (info) => hud?.showModal(info);
 
-const { updateFlag } = buildCampusExterior(scene, matLib, physics, onInteractModal, dayNight, audio);
-const { updateCctvLeds } = buildCampusStructure(scene, matLib, physics, onInteractModal);
-const { updateFans, setRoomLight, updateRoomLights } = buildRoomInteriors(
+const { group: extGroup, updateFlag } = buildCampusExterior(scene, matLib, physics, onInteractModal, dayNight, audio);
+const { group: structGroup, updateCctvLeds } = buildCampusStructure(scene, matLib, physics, onInteractModal);
+const { group: intGroup, updateFans, setRoomLight, updateRoomLights } = buildRoomInteriors(
   scene,
   matLib,
   physics,
@@ -95,9 +95,83 @@ const { updateFans, setRoomLight, updateRoomLights } = buildRoomInteriors(
   (roomId, on) => {
     audio.playSwitchClick();
     mp.sendLightToggle(roomId, on);
-  }
+  },
+  () => enterUnderground()
 );
 buildTeacherNPCs(scene, physics, onInteractModal);
+
+// ==================== LAZY-LOADED UNDERGROUND HORROR SWAP ====================
+let undergroundLevel = null;
+let currentZone = 'school';
+const transitionEl = document.getElementById('transition-overlay');
+
+async function enterUnderground() {
+  if (undergroundLevel) return;
+  if (dayNight.nightFactor <= 0.45) {
+    audio.playSwitchClick();
+    onInteractModal({
+      tag: 'LOCKED VENTILATION GRATE',
+      title: 'Reception Wall Vent',
+      body: '<p>Vent is bolted shut — strange scratching comes from inside at night...</p>'
+    });
+    return;
+  }
+
+  audio.playDoorSound(true);
+  transitionEl?.classList.remove('hidden');
+  controller.paused = true;
+
+  const { UndergroundHorrorLevel } = await import('./world/undergroundHorror.js');
+  setTimeout(() => {
+    extGroup.visible = false;
+    structGroup.visible = false;
+    intGroup.visible = false;
+    volleyball.ballMesh.visible = false;
+    basketball.mesh.visible = false;
+
+    undergroundLevel = new UndergroundHorrorLevel(scene, audio, {
+      onExit: () => exitUnderground(false),
+      onCaught: () => exitUnderground(true),
+      onRelicFound: () => {
+        document.getElementById('relic-badge')?.classList.remove('hidden');
+        onInteractModal({
+          tag: 'SECRET ACHIEVEMENT UNLOCKED',
+          title: '1981 Relic Finder',
+          body: '<p>You recovered the glowing <b>1981 School Relic</b> from the Principal\'s Underground Vault and escaped back to Reception!</p>'
+        });
+      }
+    });
+
+    currentZone = 'underground';
+    controller.physics = undergroundLevel.physics;
+    const sp = undergroundLevel.getSpawnPoint();
+    controller.teleport(sp.x, sp.y, sp.z, sp.yaw);
+    controller.paused = false;
+    transitionEl?.classList.add('hidden');
+  }, 850);
+}
+
+function exitUnderground(wasCaught = false) {
+  if (!undergroundLevel) return;
+  undergroundLevel.dispose();
+  undergroundLevel = null;
+
+  currentZone = 'school';
+  extGroup.visible = true;
+  structGroup.visible = true;
+  intGroup.visible = true;
+  volleyball.ballMesh.visible = true;
+  basketball.mesh.visible = true;
+
+  controller.physics = physics;
+  controller.teleport(-1.25, 0, 19.6, Math.PI);
+
+  if (wasCaught) {
+    const jf = document.getElementById('jumpscare-flash');
+    jf?.classList.remove('hidden');
+    setTimeout(() => jf?.classList.add('hidden'), 650);
+  }
+}
 
 // ==================== PLAYER & FLASHLIGHT ====================
 const student = createStudentCharacter('aravali', 'boy');
@@ -372,11 +446,12 @@ function maybeBroadcastMove(now) {
     Math.abs(controller.position.z - lastSent.z) > 0.02 ||
     Math.abs(yaw - lastSent.yaw) > 0.02 ||
     anim !== lastSent.anim ||
-    heldItem !== lastSent.heldItem;
+    heldItem !== lastSent.heldItem ||
+    currentZone !== lastSent.zone;
 
   if (!changed) return;
   lastMoveSend = now;
-  lastSent = { x: controller.position.x, y: controller.position.y, z: controller.position.z, yaw, anim, heldItem };
+  lastSent = { x: controller.position.x, y: controller.position.y, z: controller.position.z, yaw, anim, heldItem, zone: currentZone };
   mp.sendMove(lastSent);
 }
 
@@ -439,16 +514,24 @@ function animate(now) {
 
   const timeSec = now * 0.001;
   dayNight.update(Date.now());
-  updateRoomLights(controller.position, dayNight.nightFactor);
-  nightHorror.update(dt, timeSec, dayNight.nightFactor, controller.position, controller.yaw, flashlightOn);
+  if (currentZone === 'school') {
+    updateRoomLights(controller.position, dayNight.nightFactor);
+    nightHorror.update(dt, timeSec, dayNight.nightFactor, controller.position, controller.yaw, flashlightOn);
+    volleyball.tick(dt);
+    updateFans(timeSec);
+    updateFlag(timeSec);
+    updateCctvLeds(timeSec);
+  } else if (undergroundLevel) {
+    undergroundLevel.tick(dt, timeSec, controller.position);
+  }
 
   // Surface-aware footsteps, landing thud, corridor echo & night horror drone
   const p = controller.position;
-  const inCourtyard = p.x >= -14 && p.x <= 14 && p.z >= -12 && p.z <= 12 && p.y < 1.5;
-  const isOutdoors = inCourtyard || p.z > 29.2 || p.z < -29.2;
+  const inCourtyard = currentZone === 'school' && p.x >= -14 && p.x <= 14 && p.z >= -12 && p.z <= 12 && p.y < 1.5;
+  const isOutdoors = currentZone === 'school' && (inCourtyard || p.z > 29.2 || p.z < -29.2);
   const isIndoors = !isOutdoors;
   audio.setIndoors(isIndoors);
-  audio.updateNightAmbiance(dayNight.nightFactor, dt);
+  audio.updateNightAmbiance(currentZone === 'underground' ? 1.0 : dayNight.nightFactor, dt);
 
   if (!wasGrounded && controller.grounded) audio.playLandThud(isIndoors);
   wasGrounded = controller.grounded;
@@ -463,14 +546,10 @@ function animate(now) {
     stepTimer = 0.08;
   }
 
-  volleyball.tick(dt);
-  updateFans(timeSec);
-  updateFlag(timeSec);
-  updateCctvLeds(timeSec);
-  remoteP.tick(dt);
+  remoteP.tick(dt, currentZone);
   maybeBroadcastMove(now);
 
-  nearestInteractable = seatedSeat ? null : physics.findNearestInteractable(controller.position);
+  nearestInteractable = seatedSeat ? null : controller.physics.findNearestInteractable(controller.position);
   touchControls.highlightInteract(!!nearestInteractable);
 
   hud.update(controller.position, controller.yaw, controller.firstPerson, nearestInteractable, currentFps, remoteP.players, nightHorror.getActiveGhosts());
