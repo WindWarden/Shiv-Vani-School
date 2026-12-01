@@ -4,6 +4,8 @@ import { PhysicsWorld } from './world/physics.js';
 import { buildCampusExterior } from './world/campusExterior.js';
 import { buildCampusStructure } from './world/campusStructure.js';
 import { buildRoomInteriors } from './world/roomInteriors.js';
+import { buildTeacherNPCs } from './world/teacherNpcs.js';
+import { DayNightCycle } from './world/dayNightCycle.js';
 import { createStudentCharacter } from './player/studentCharacter.js';
 import { PlayerController } from './player/playerController.js';
 import { TELEPORT_POINTS } from './world/campusData.js';
@@ -18,10 +20,18 @@ import { AudioManager } from './systems/audioManager.js';
 import { TouchControls } from './controls/touchControls.js';
 import { InGamePhone } from './ui/phoneApp.js';
 
+// Clean up any stale Service Workers so fresh deploys load immediately
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations().then((regs) => {
+    for (const r of regs) r.unregister();
+  }).catch(() => {});
+}
+
 // ==================== RENDERER ====================
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -29,8 +39,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x9bd0f5);
-scene.fog = new THREE.Fog(0x9bd0f5, 65, 160);
+scene.fog = new THREE.FogExp2(0xbae6fd, 0.0042);
 
 const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 220);
 
@@ -45,29 +54,65 @@ sunLight.shadow.camera.top = 45; sunLight.shadow.camera.bottom = -45;
 sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 140;
 sunLight.shadow.bias = -0.0005;
 scene.add(sunLight);
-scene.add(new THREE.AmbientLight(0xf8fafc, 0.42));
+scene.add(new THREE.AmbientLight(0xf8fafc, 0.35));
 addInteriorLights(scene);
 
-// ==================== WORLD BUILD ====================
+// ==================== DAY / NIGHT CYCLE & WORLD ====================
+const dayNight = new DayNightCycle(scene, sunLight, hemiLight);
 const matLib = createMaterialLibrary();
 const physics = new PhysicsWorld();
+const audio = new AudioManager();
 
 let hud;
 const onInteractModal = (info) => hud?.showModal(info);
 
-buildCampusExterior(scene, matLib, physics, onInteractModal);
-buildCampusStructure(scene, matLib, physics, onInteractModal);
-const { updateFans } = buildRoomInteriors(scene, matLib, physics, onInteractModal);
+const { updateFlag } = buildCampusExterior(scene, matLib, physics, onInteractModal, dayNight, audio);
+const { updateCctvLeds } = buildCampusStructure(scene, matLib, physics, onInteractModal);
+const { updateFans, setRoomLight, updateRoomLights } = buildRoomInteriors(
+  scene,
+  matLib,
+  physics,
+  onInteractModal,
+  (roomId, on) => mp.sendLightToggle(roomId, on)
+);
+buildTeacherNPCs(scene, physics, onInteractModal);
 
-// ==================== SYSTEMS ====================
-const audio = new AudioManager();
-const student = createStudentCharacter('aravali');
+// ==================== PLAYER & FLASHLIGHT ====================
+const student = createStudentCharacter('aravali', 'boy');
 scene.add(student.mesh);
+
+const flashlight = new THREE.SpotLight(0xfffbeb, 0, 24, Math.PI / 5, 0.45, 1.5);
+const flashTarget = new THREE.Object3D();
+scene.add(flashlight, flashTarget);
+flashlight.target = flashTarget;
+let flashlightOn = false;
+
+const toggleFlashlight = () => {
+  flashlightOn = !flashlightOn;
+  flashlight.intensity = flashlightOn ? 3.2 : 0;
+  return flashlightOn;
+};
 
 const remoteP = new RemotePlayers(scene, camera);
 
+// ==================== MULTIPLAYER & ZERO-CACHE VERSION CHECK ====================
+let knownBuildId = null;
+
 const mp = new MultiplayerClient({
   onWorldInit: (snap) => {
+    if (snap.buildId) {
+      if (knownBuildId && knownBuildId !== snap.buildId) {
+        hud?.addChatMsg({ system: true, text: 'New update detected, reloading...' });
+        setTimeout(() => window.location.reload(), 600);
+        return;
+      }
+      knownBuildId = snap.buildId;
+    }
+    if (snap.cycleEpochMs) dayNight.setEpoch(snap.cycleEpochMs);
+    if (snap.roomLights) {
+      for (const [rid, on] of Object.entries(snap.roomLights)) setRoomLight(rid, on);
+    }
+
     hud?.setPlayerCount(snap.players.length);
     for (const p of snap.players) {
       if (p.id !== mp.selfId) remoteP.add(p);
@@ -91,6 +136,7 @@ const mp = new MultiplayerClient({
     remoteP.remove(d.id);
     hud?.setPlayerCount(remoteP.players.size + 1);
   },
+  onLightUpdated: ({ roomId, on }) => setRoomLight(roomId, on),
   onVisitorsUpdated: (v) => stageBoard.update(v),
   onSeatClaimed: (d) => seatSystem.markOccupied(d.seatId, d.playerId),
   onSeatReleased: (d) => seatSystem.markReleased(d.seatId),
@@ -154,16 +200,23 @@ const phone = new InGamePhone(scene, renderer, {
   onOpenMap: () => hud.toggleMinimap(true),
   onOpenDirectory: () => hud.toggleDirectory(true),
   onOpenChat: () => hud.toggleChat(true),
+  onToggleFlashlight: toggleFlashlight,
   onGraphicsChange: (quality) => {
     if (quality === 'low') {
       renderer.setPixelRatio(1.0);
       renderer.shadowMap.enabled = false;
     } else if (quality === 'medium') {
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
-      renderer.shadowMap.enabled = true;
-    } else {
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
       renderer.shadowMap.enabled = true;
+      sunLight.shadow.mapSize.set(1024, 1024);
+      sunLight.shadow.map?.dispose();
+      sunLight.shadow.map = null;
+    } else {
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.0));
+      renderer.shadowMap.enabled = true;
+      sunLight.shadow.mapSize.set(2048, 2048);
+      sunLight.shadow.map?.dispose();
+      sunLight.shadow.map = null;
     }
   }
 });
@@ -189,7 +242,6 @@ const controller = new PlayerController(
   }
 );
 
-// Top-left Roblox-style buttons & shortcuts
 document.getElementById('btn-chat-toggle').addEventListener('click', () => hud.toggleChat());
 document.getElementById('btn-phone-toggle').addEventListener('click', () => phone.toggle());
 document.getElementById('btn-touch-toggle').addEventListener('click', () => {
@@ -202,6 +254,8 @@ window.addEventListener('keydown', (e) => {
     hud.toggleChat();
   } else if (e.code === 'KeyP' && joinOverlay.classList.contains('hidden')) {
     phone.toggle();
+  } else if (e.code === 'KeyF' && joinOverlay.classList.contains('hidden')) {
+    toggleFlashlight();
   }
 });
 
@@ -329,6 +383,16 @@ function animate(now) {
     student.animate(dt, 0, 'sit');
   }
 
+  // Update Flashlight SpotLight position & aim
+  if (flashlightOn) {
+    flashlight.position.set(controller.position.x, controller.position.y + 1.45, controller.position.z);
+    flashTarget.position.set(
+      controller.position.x - Math.sin(controller.yaw) * 8,
+      controller.position.y + 1.2 + Math.sin(controller.pitch) * 6,
+      controller.position.z - Math.cos(controller.yaw) * 8
+    );
+  }
+
   basketball.tick(dt);
   if (basketball.carrierId === 'local') {
     basketball.carry(controller.position, controller.yaw);
@@ -337,8 +401,13 @@ function animate(now) {
     document.getElementById('hud-held-item').classList.add('hidden');
   }
 
+  const timeSec = now * 0.001;
+  dayNight.update(Date.now());
+  updateRoomLights(controller.position, dayNight.nightFactor);
   volleyball.tick(dt);
-  updateFans(now * 0.001);
+  updateFans(timeSec);
+  updateFlag(timeSec);
+  updateCctvLeds(timeSec);
   remoteP.tick(dt);
   maybeBroadcastMove(now);
 

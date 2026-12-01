@@ -45,6 +45,9 @@ export class VolleyballSystem {
     this.teamB = [null, null, null, null, null];
     this._botCooldown = 0;
     this._elapsed = 0;
+    this.serveCountdown = 0;
+    this.servingTeam = 'A';
+    this._lastSecShown = -1;
 
     this._buildCourt(scene, matLib, physics);
     this._buildBall(scene, physics);
@@ -109,9 +112,11 @@ export class VolleyballSystem {
     net.rotation.y = Math.PI / 2;
     net.position.set(cx, 1.75, cz);
     g.add(net);
+    // Top white tape + solid player collider so players cannot walk through the net
     const tape = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, d + 0.4), matLib.whitePillar);
     tape.position.set(cx, 2.26, cz);
     g.add(tape);
+    physics.addBoxCollider(cx - 0.16, 0, COURT.minZ - 0.25, cx + 0.16, 2.35, COURT.maxZ + 0.25);
 
     // Court-side Scoreboard (top) + Team Management Board (directly below)
     const sc = document.createElement('canvas');
@@ -249,6 +254,7 @@ export class VolleyballSystem {
     } else if (act.action === 'stop') {
       this.matchRunning = false;
       this.active = false;
+      this.serveCountdown = 0;
       this.x = -4.5; this.y = 0.21; this.z = COURT.centerZ;
       this.vx = this.vy = this.vz = 0;
     }
@@ -322,9 +328,12 @@ export class VolleyballSystem {
     ctx.lineWidth = 4;
     ctx.strokeRect(3, 3, 314, 106);
     ctx.fillStyle = this.matchRunning ? '#4ade80' : '#94a3b8';
-    ctx.font = 'bold 16px Arial';
+    ctx.font = 'bold 15px Arial';
     ctx.textAlign = 'center';
-    ctx.fillText(this.matchRunning ? '5v5 VOLLEYBALL • LIVE' : '5v5 VOLLEYBALL • IDLE', 160, 24);
+    const headerText = this.serveCountdown > 0
+      ? `AI SERVING IN ${Math.ceil(this.serveCountdown)}s...`
+      : (this.matchRunning ? '5v5 VOLLEYBALL • LIVE' : '5v5 VOLLEYBALL • IDLE');
+    ctx.fillText(headerText, 160, 24);
     ctx.fillStyle = '#ef4444';
     ctx.font = 'bold 34px Arial';
     ctx.fillText(`RED ${this.scoreA}`, 84, 74);
@@ -462,6 +471,26 @@ export class VolleyballSystem {
     stepBots(this.botsA, this.teamA);
     stepBots(this.botsB, this.teamB);
 
+    // 5-Second AI Auto-Serve countdown when ball is waiting on AI's side
+    if (!this.active && this.serveCountdown > 0) {
+      this.serveCountdown -= dt;
+      const sec = Math.ceil(this.serveCountdown);
+      if (sec !== this._lastSecShown) {
+        this._lastSecShown = sec;
+        this._drawScore();
+      }
+      if (this.serveCountdown <= 0) {
+        this.serveCountdown = 0;
+        this._lastSecShown = -1;
+        const destX = this.servingTeam === 'A' ? -1.5 + (Math.random() - 0.5) * 2.5 : -7.5 + (Math.random() - 0.5) * 2.5;
+        const destZ = COURT.centerZ + (Math.random() - 0.5) * 5.0;
+        this._launchTo(destX, destZ, 1.05);
+        this.audio?.playBubble();
+        this._drawScore();
+        this.onStateChange?.(this.getState());
+      }
+    }
+
     if (this.active) {
       this.vy -= 9.8 * dt;
       this.x += this.vx * dt;
@@ -476,14 +505,24 @@ export class VolleyballSystem {
       if (this.y <= 0.21) {
         this.y = 0.21;
         this.active = false;
-        if (this.x < COURT.netX) this.scoreB++;
-        else this.scoreA++;
-        this._drawScore();
-        this.audio?.playHoopScore();
-        // Serve next rally if match is still running
-        this.x = this.x < COURT.netX ? -8.5 : -0.5;
+        if (this.x < COURT.netX) {
+          this.scoreB++;
+          this.servingTeam = 'B';
+        } else {
+          this.scoreA++;
+          this.servingTeam = 'A';
+        }
+        // Place ball on serving side
+        this.x = this.servingTeam === 'A' ? -8.5 : -0.5;
         this.z = COURT.centerZ;
         this.vx = this.vy = this.vz = 0;
+        const servingArr = this.servingTeam === 'A' ? this.teamA : this.teamB;
+        if (servingArr.some((s) => s?.type === 'ai')) {
+          this.serveCountdown = 5.0;
+          this._lastSecShown = 5;
+        }
+        this._drawScore();
+        this.audio?.playHoopScore();
         this.onStateChange?.(this.getState());
       }
     }

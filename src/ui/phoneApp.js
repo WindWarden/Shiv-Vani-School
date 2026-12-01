@@ -1,17 +1,19 @@
 import * as THREE from 'three';
 
 export class InGamePhone {
-  constructor(scene, renderer, { onOpenMap, onOpenDirectory, onOpenChat, onGraphicsChange }) {
+  constructor(scene, renderer, { onOpenMap, onOpenDirectory, onOpenChat, onToggleFlashlight, onGraphicsChange }) {
     this.scene = scene;
     this.renderer = renderer;
     this.onOpenMap = onOpenMap;
     this.onOpenDirectory = onOpenDirectory;
     this.onOpenChat = onOpenChat;
+    this.onToggleFlashlight = onToggleFlashlight;
     this.onGraphicsChange = onGraphicsChange;
 
     this.isOpen = false;
     this.activeApp = 'home'; // 'home' | 'camera' | 'graphics'
-    this.isFrontCam = false; // false = Back Camera, true = Front Selfie Camera
+    this.isFrontCam = false;
+    this.nightVision = false;
     this._lastCamRender = 0;
 
     this.camW = 220;
@@ -39,11 +41,20 @@ export class InGamePhone {
     document.getElementById('phone-flip-cam')?.addEventListener('click', () => {
       this.isFrontCam = !this.isFrontCam;
     });
+    const nvBtn = document.getElementById('phone-nv-btn');
+    nvBtn?.addEventListener('click', () => {
+      this.nightVision = !this.nightVision;
+      nvBtn.style.background = this.nightVision ? '#16a34a' : 'rgba(15,23,42,0.8)';
+    });
 
     document.getElementById('app-camera').addEventListener('click', () => this.showApp('camera'));
     document.getElementById('app-map').addEventListener('click', () => { this.onOpenMap?.(); });
     document.getElementById('app-dir').addEventListener('click', () => { this.onOpenDirectory?.(); });
     document.getElementById('app-chat').addEventListener('click', () => { this.onOpenChat?.(); });
+    document.getElementById('app-flash')?.addEventListener('click', (e) => {
+      const on = this.onToggleFlashlight?.();
+      e.currentTarget.style.background = on ? 'rgba(234,179,8,0.45)' : 'rgba(255,255,255,0.1)';
+    });
     document.getElementById('app-gfx').addEventListener('click', () => this.showApp('graphics'));
 
     document.getElementById('phone-shutter').addEventListener('click', () => this._capturePhoto());
@@ -142,14 +153,29 @@ export class InGamePhone {
     this.renderer.setRenderTarget(prevTarget);
     if (studentMesh) studentMesh.visible = prevVis;
 
+    // Flip Y from WebGL buffer into 2D ImageData (+ optional Night Vision green phosphor + scanlines)
     const dst = this.imgData.data;
     const src = this._pixelBuf;
     const w = this.camW;
     const h = this.camH;
+    const nv = this.nightVision;
     for (let y = 0; y < h; y++) {
       const srcRow = (h - 1 - y) * w * 4;
       const dstRow = y * w * 4;
-      dst.set(src.subarray(srcRow, srcRow + w * 4), dstRow);
+      if (!nv) {
+        dst.set(src.subarray(srcRow, srcRow + w * 4), dstRow);
+      } else {
+        const scan = (y % 3 === 0) ? 0.78 : 1.05;
+        for (let x = 0; x < w; x++) {
+          const si = srcRow + x * 4;
+          const di = dstRow + x * 4;
+          const lum = (0.299 * src[si] + 0.587 * src[si + 1] + 0.114 * src[si + 2]) * 2.1 * scan;
+          dst[di] = Math.min(255, lum * 0.22);
+          dst[di + 1] = Math.min(255, lum + 24);
+          dst[di + 2] = Math.min(255, lum * 0.28);
+          dst[di + 3] = 255;
+        }
+      }
     }
     this.camCtx.putImageData(this.imgData, 0, 0);
   }

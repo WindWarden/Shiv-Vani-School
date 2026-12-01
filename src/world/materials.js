@@ -431,6 +431,93 @@ export function createDirectionSignTexture(title, lines) {
   return tex;
 }
 
+export function createContactShadowTexture() {
+  const c = makeCanvas(128, 128);
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(0,0,0,0.45)');
+  grad.addColorStop(0.55, 'rgba(0,0,0,0.18)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  return tex;
+}
+
+export function createRibbedCanopyTexture() {
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#22c55e';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let x = 0; x < 256; x += 16) {
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(x, 0, 4, 256);
+    ctx.fillStyle = 'rgba(0,0,0,0.14)';
+    ctx.fillRect(x + 8, 0, 4, 256);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createTricolorTexture() {
+  const c = makeCanvas(256, 160);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#ff9933';
+  ctx.fillRect(0, 0, 256, 53);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 53, 256, 54);
+  ctx.fillStyle = '#138808';
+  ctx.fillRect(0, 107, 256, 53);
+  // Ashoka Chakra
+  ctx.strokeStyle = '#000080';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(128, 80, 20, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(128, 80);
+    ctx.lineTo(128 + Math.cos(a) * 19, 80 + Math.sin(a) * 19);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createNoticeBoardTexture() {
+  const c = makeCanvas(512, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#78350f';
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillStyle = '#14532d';
+  ctx.fillRect(14, 14, 484, 228);
+  ctx.fillStyle = '#fef08a';
+  ctx.font = 'bold 22px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText('SCHOOL NOTICE BOARD', 256, 48);
+  const notes = [
+    { x: 34, y: 74, col: '#fef9c3', t: 'Annual Sports\nDay: Friday' },
+    { x: 186, y: 74, col: '#dbeafe', t: 'Science Expo\n2nd Floor Labs' },
+    { x: 338, y: 74, col: '#fce7f3', t: 'Music Band\nAuditions 3PM' }
+  ];
+  for (const n of notes) {
+    ctx.fillStyle = n.col;
+    ctx.fillRect(n.x, n.y, 138, 136);
+    ctx.fillStyle = '#1e293b';
+    ctx.font = 'bold 16px Arial';
+    ctx.textAlign = 'left';
+    n.t.split('\n').forEach((line, idx) => ctx.fillText(line, n.x + 12, n.y + 44 + idx * 28));
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function createMaterialLibrary() {
   const breezewayTex = createBreezewayTileTexture();
   const courtyardTex = createCourtyardPavingTexture();
@@ -464,12 +551,20 @@ export function createMaterialLibrary() {
       opacity: 0.38
     }),
     greenCanopy: new THREE.MeshPhysicalMaterial({
-      color: 0x22c55e,
-      roughness: 0.22,
+      map: createRibbedCanopyTexture(),
+      color: 0x4ade80,
+      roughness: 0.25,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.78,
       side: THREE.DoubleSide
     }),
+    contactShadow: new THREE.MeshBasicMaterial({
+      map: createContactShadowTexture(),
+      transparent: true,
+      depthWrite: false
+    }),
+    tricolor: new THREE.MeshStandardMaterial({ map: createTricolorTexture(), side: THREE.DoubleSide, roughness: 0.7 }),
+    noticeBoard: new THREE.MeshStandardMaterial({ map: createNoticeBoardTexture(), roughness: 0.55 }),
     greenMetal: new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.4, metalness: 0.5 }),
     woodDoor: new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.65 }),
     woodStage: new THREE.MeshStandardMaterial({ color: 0x9c6b3b, roughness: 0.55 }),

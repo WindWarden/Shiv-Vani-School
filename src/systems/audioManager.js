@@ -90,4 +90,23 @@ export class AudioManager {
       osc.stop(ctx.currentTime + t + 0.35);
     }
   }
+
+  playSchoolBell() {
+    try {
+      const ctx = this._getCtx();
+      for (let i = 0; i < 4; i++) {
+        const t = ctx.currentTime + i * 0.18;
+        const osc = ctx.createOscillator();
+        const vol = ctx.createGain();
+        osc.connect(vol);
+        vol.connect(ctx.destination);
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(1180, t);
+        vol.gain.setValueAtTime(0.32, t);
+        vol.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+        osc.start(t);
+        osc.stop(t + 0.3);
+      }
+    } catch {}
+  }
 }

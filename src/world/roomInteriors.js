@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAMPUS_ROOMS, FLOOR_Y, WALL_HEIGHT } from './campusData.js';
+import { CAMPUS_ROOMS, FLOOR_Y, WALL_HEIGHT, getDoorPosition } from './campusData.js';
 
 function addBox(parent, w, h, d, x, y, z, mat, castShadow = false, receiveShadow = true) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -10,9 +10,18 @@ function addBox(parent, w, h, d, x, y, z, mat, castShadow = false, receiveShadow
   return m;
 }
 
-export function buildRoomInteriors(scene, matLib, physics, onInteract) {
+export function buildRoomInteriors(scene, matLib, physics, onInteract, onLightToggle) {
   const group = new THREE.Group();
   group.name = 'RoomInteriors';
+
+  // Pooled PointLights (max 3 active lights, dynamically positioned to player's current room!)
+  const pooledLights = [
+    new THREE.PointLight(0xfff1d6, 0, 14, 1.8),
+    new THREE.PointLight(0xfff1d6, 0, 14, 1.8),
+    new THREE.PointLight(0xfff1d6, 0, 14, 1.8)
+  ];
+  pooledLights.forEach((l) => scene.add(l));
+  const roomLightsMap = new Map(); // roomId -> { on, ledMat, spillMesh, switchMesh, cx, fy, cz }
 
   // Instanced batch arrays for 60 FPS across 65 classrooms, 4 comp labs, auditorium, libraries!
   const deskTopMats = [];
@@ -50,6 +59,9 @@ export function buildRoomInteriors(scene, matLib, physics, onInteract) {
   // ==============================================================
   const juniorColors = [0xef4444, 0x3b82f6, 0x22c55e, 0xf59e0b];
   const smartBoardGeo = new THREE.PlaneGeometry(2.4, 1.15);
+  const switchGeo = new THREE.BoxGeometry(0.12, 0.18, 0.05);
+  const ledPanelGeo = new THREE.BoxGeometry(1.6, 0.05, 0.45);
+  const spillGeo = new THREE.PlaneGeometry(2.2, 2.2);
 
   for (const room of CAMPUS_ROOMS) {
     const fy = FLOOR_Y[room.floor];
@@ -58,6 +70,50 @@ export function buildRoomInteriors(scene, matLib, physics, onInteract) {
     const cz = (z1 + z2) * 0.5;
     const rw = x2 - x1;
     const rd = z2 - z1;
+
+    // Interactive Wall Light Switch inside every Classroom, Lab & Library
+    if (room.category === 'classroom' || room.category === 'lab' || room.category === 'library') {
+      const dp = getDoorPosition(room);
+      const swOffX = dp.axis === 'x' ? 0.85 : (room.doorSide === 'W' ? 0.16 : -0.16);
+      const swOffZ = dp.axis === 'z' ? 0.85 : (room.doorSide === 'N' ? 0.16 : -0.16);
+      const swX = dp.x + swOffX;
+      const swZ = dp.z + swOffZ;
+
+      const ledMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3c4, emissiveIntensity: 0.9 });
+      const led = new THREE.Mesh(ledPanelGeo, ledMat);
+      led.position.set(cx, fy + WALL_HEIGHT - 0.04, cz);
+      group.add(led);
+
+      // Warm balcony/corridor light-spill decal outside door/window when light is ON at night
+      const spillMat = new THREE.MeshBasicMaterial({ map: matLib.contactShadow.map, color: 0xfef08a, transparent: true, opacity: 0, depthWrite: false });
+      const spill = new THREE.Mesh(spillGeo, spillMat);
+      spill.rotation.x = -Math.PI / 2;
+      const outX = room.doorSide === 'W' ? -1.4 : (room.doorSide === 'E' ? 1.4 : 0);
+      const outZ = room.doorSide === 'N' ? -1.4 : (room.doorSide === 'S' ? 1.4 : 0);
+      spill.position.set(dp.x + outX, fy + 0.025, dp.z + outZ);
+      group.add(spill);
+
+      const swMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x22c55e, emissiveIntensity: 0.4 });
+      const swMesh = new THREE.Mesh(switchGeo, swMat);
+      swMesh.position.set(swX, fy + 1.32, swZ);
+      group.add(swMesh);
+
+      const lightState = { on: true, ledMat, spillMat, swMat, cx, fy, cz, room };
+      roomLightsMap.set(room.id, lightState);
+
+      physics.addInteractable({
+        id: `LIGHT-${room.id}`,
+        x: swX, y: fy, z: swZ,
+        radius: 1.5,
+        label: `Toggle Room Light (${room.code})`,
+        onInteract: () => {
+          lightState.on = !lightState.on;
+          swMat.color.setHex(lightState.on ? 0x4ade80 : 0x64748b);
+          swMat.emissiveIntensity = lightState.on ? 0.4 : 0;
+          onLightToggle?.(room.id, lightState.on);
+        }
+      });
+    }
 
     if (room.category === 'classroom') {
       const fd = getFrontDir(room.doorSide);
@@ -558,5 +614,39 @@ export function buildRoomInteriors(scene, matLib, physics, onInteract) {
     fanInst.instanceMatrix.needsUpdate = true;
   };
 
-  return { group, updateFans };
+  const setRoomLight = (roomId, on) => {
+    const st = roomLightsMap.get(roomId);
+    if (!st) return;
+    st.on = Boolean(on);
+    st.swMat.color.setHex(st.on ? 0x4ade80 : 0x64748b);
+    st.swMat.emissiveIntensity = st.on ? 0.4 : 0;
+  };
+
+  const updateRoomLights = (playerPos, nightFactor) => {
+    // Update ceiling LEDs & night window-spill decals
+    for (const st of roomLightsMap.values()) {
+      st.ledMat.emissiveIntensity = st.on ? (0.65 + nightFactor * 0.85) : 0.02;
+      st.spillMat.opacity = st.on ? nightFactor * 0.45 : 0;
+    }
+
+    // Move pooled PointLight #0 to player's current room if its light is ON
+    let activeRoom = null;
+    const floor = Math.max(0, Math.min(3, Math.floor((playerPos.y + 0.5) / 4.2)));
+    for (const st of roomLightsMap.values()) {
+      if (st.room.floor !== floor) continue;
+      const b = st.room.bounds;
+      if (playerPos.x >= b.x1 && playerPos.x <= b.x2 && playerPos.z >= b.z1 && playerPos.z <= b.z2) {
+        activeRoom = st;
+        break;
+      }
+    }
+    if (activeRoom && activeRoom.on) {
+      pooledLights[0].position.set(activeRoom.cx, activeRoom.fy + 3.4, activeRoom.cz);
+      pooledLights[0].intensity = 0.5 + nightFactor * 1.35;
+    } else {
+      pooledLights[0].intensity = 0;
+    }
+  };
+
+  return { group, updateFans, setRoomLight, updateRoomLights };
 }

@@ -9,11 +9,18 @@ function addBox(parent, w, h, d, x, y, z, mat, castShadow = true, receiveShadow 
   return mesh;
 }
 
+function addContactShadow(parent, x, y, z, w, d, matLib) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), matLib.contactShadow);
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(x, y + 0.02, z);
+  parent.add(m);
+}
+
 function addTree(parent, x, z, scale = 1, matLib) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.18 * scale, 0.26 * scale, 2.8 * scale, 8),
+    new THREE.CylinderGeometry(0.14 * scale, 0.28 * scale, 2.8 * scale, 8),
     matLib.woodDoor
   );
   trunk.position.y = 1.4 * scale;
@@ -27,11 +34,12 @@ function addTree(parent, x, z, scale = 1, matLib) {
     [0.1, 4.3, 0.2, 1.0]
   ];
   for (const [cx, cy, cz, r] of crownOffsets) {
-    const leaf = new THREE.Mesh(new THREE.DodecahedronGeometry(r * scale, 1), matLib.foliageGreen);
+    const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(r * scale, 1), matLib.foliageGreen);
     leaf.position.set(cx * scale, cy * scale, cz * scale);
     leaf.castShadow = true;
     g.add(leaf);
   }
+  addContactShadow(g, 0, 0, 0, 2.8 * scale, 2.8 * scale, matLib);
   parent.add(g);
 }
 
@@ -45,12 +53,13 @@ function addPottedPlant(parent, x, y, z, matLib, scale = 1) {
   parent.add(pot);
 
   const bush = new THREE.Mesh(
-    new THREE.DodecahedronGeometry(0.32 * scale, 1),
+    new THREE.IcosahedronGeometry(0.32 * scale, 1),
     matLib.foliageGreen
   );
   bush.position.set(x, y + 0.55 * scale, z);
   bush.castShadow = true;
   parent.add(bush);
+  addContactShadow(parent, x, y, z, 0.75 * scale, 0.75 * scale, matLib);
 }
 
 function addMotorcycle(parent, x, z, rotY, colorHex, matLib) {
@@ -85,15 +94,23 @@ function addSchoolBus(parent, x, z, matLib, physics) {
   addBox(bus, 0.12, 0.9, 2.1, 3.82, 1.92, 0, matLib.blueGlass);
   // Grill & headlights
   addBox(bus, 0.12, 0.5, 1.2, 3.82, 0.9, 0, matLib.darkGreyMetal);
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfde047, emissiveIntensity: 0.6 });
+  addBox(bus, 0.14, 0.22, 0.3, 3.83, 0.88, -0.82, headMat);
+  addBox(bus, 0.14, 0.22, 0.3, 3.83, 0.88, 0.82, headMat);
   const wheelGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.32, 16);
   wheelGeo.rotateX(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.34, 12);
+  rimGeo.rotateX(Math.PI / 2);
   for (const wx of [-2.2, 2.2]) {
     for (const wz of [-1.05, 1.05]) {
       const w = new THREE.Mesh(wheelGeo, matLib.blackLeather);
       w.position.set(wx, 0.46, wz);
-      bus.add(w);
+      const r = new THREE.Mesh(rimGeo, matLib.steelPipe);
+      r.position.set(wx, 0.46, wz);
+      bus.add(w, r);
     }
   }
+  addContactShadow(bus, 0, 0, 0, 8.2, 2.9, matLib);
   // School signboard on side
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.55), matLib.signboard);
   sign.position.set(0, 1.2, 1.2);
@@ -121,7 +138,7 @@ function addPrivateVan(parent, x, z, matLib, physics) {
   physics.addBoxCollider(x - 2.0, 0, z - 0.95, x + 2.0, 2.0, z + 0.95);
 }
 
-export function buildCampusExterior(scene, matLib, physics, onInteract) {
+export function buildCampusExterior(scene, matLib, physics, onInteract, dayNight, audio) {
   const group = new THREE.Group();
   group.name = 'CampusExterior';
 
@@ -246,8 +263,9 @@ export function buildCampusExterior(scene, matLib, physics, onInteract) {
     addBox(group, 0.45, 3.95, 0.45, -4.7, 1.98, pz, matLib.whitePillar);
     addPottedPlant(group, -9.85, 0, pz + 1.4, matLib, 0.9);
   }
-  // Ceiling tube lights in breezeway
-  const tubeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe0f2fe, emissiveIntensity: 0.9 });
+  // Ceiling tube lights in breezeway (auto-brighten at night)
+  const tubeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff7ed, emissiveIntensity: 0.25 });
+  dayNight?.registerNightFixture(tubeMat, 1.35);
   for (let pz = 14.5; pz <= 27.0; pz += 4.2) {
     addBox(group, 1.4, 0.08, 0.14, -7.5, 3.9, pz, tubeMat, false, false);
   }
@@ -405,6 +423,53 @@ export function buildCampusExterior(scene, matLib, physics, onInteract) {
   // 7. Yellow School Bus in West Ground Open Side Bay (svms side.jpeg)
   addSchoolBus(group, -22.2, 8.2, matLib, physics);
 
+  // 8. Courtyard Benches under trees
+  for (const [bx, bz] of [[-12.0, -7.2], [12.0, -7.2]]) {
+    addBox(group, 0.55, 0.44, 1.6, bx, 0.22, bz, matLib.woodDoor);
+    addBox(group, 0.08, 0.42, 1.6, bx - 0.24, 0.62, bz, matLib.darkGreyMetal);
+    physics.addBoxCollider(bx - 0.3, 0, bz - 0.8, bx + 0.3, 0.85, bz + 0.8);
+  }
+
+  // 9. Waving Indian Tricolor Flagpole in Courtyard (X = 7.1, Z = 7.8)
+  const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 6.2, 10), matLib.steelPipe);
+  flagPole.position.set(7.1, 3.1, 7.8);
+  addBox(group, 0.9, 0.45, 0.9, 7.1, 0.225, 7.8, matLib.marbleTrim);
+  const flagGeo = new THREE.PlaneGeometry(1.5, 0.95, 10, 4);
+  const flagMesh = new THREE.Mesh(flagGeo, matLib.tricolor);
+  flagMesh.position.set(7.85, 5.65, 7.8);
+  group.add(flagPole, flagMesh);
+  physics.addBoxCollider(6.6, 0, 7.3, 7.6, 6.2, 8.3);
+
+  // 10. Interactive School Bell near Ground Admin / Stage (X = 0.2, Y = 1.8, Z = 14.85)
+  const bellMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.2 });
+  const bellMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 0.26, 12), bellMat);
+  bellMesh.position.set(0.2, 1.85, 14.82);
+  group.add(bellMesh);
+  physics.addInteractable({
+    id: 'SCHOOL-BELL',
+    x: 0.2, y: 0, z: 14.5,
+    radius: 2.2,
+    label: 'Ring School Bell',
+    onInteract: () => audio?.playSchoolBell()
+  });
+
+  // 11. Night Courtyard Floodlights (mounted high on walls, glow warmly at night)
+  const floodMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfef08a, emissiveIntensity: 0.05 });
+  dayNight?.registerNightFixture(floodMat, 1.6);
+  for (const [fx, fz] of [[-13.8, -11.5], [13.8, -11.5], [-13.8, 11.5], [13.8, 11.5]]) {
+    addBox(group, 0.45, 0.25, 0.25, fx, 11.8, fz, floodMat, false, false);
+  }
+
   scene.add(group);
-  return group;
+  const basePos = flagGeo.attributes.position.array.slice();
+  const updateFlag = (timeSec) => {
+    const pos = flagGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const bx = basePos[i * 3];
+      const waveFactor = (bx + 0.75) / 1.5; // fixed at left edge
+      pos.setZ(i, Math.sin(timeSec * 3.5 + bx * 3.2) * 0.14 * waveFactor);
+    }
+    pos.needsUpdate = true;
+  };
+  return { group, updateFlag };
 }

@@ -10,6 +10,15 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3001;
 const IS_PROD = process.env.NODE_ENV === 'production' || process.argv.includes('--prod');
+const distDir = path.join(__dirname, 'dist');
+const indexHtmlPath = path.join(distDir, 'index.html');
+const SERVER_BUILD_ID = (() => {
+  try {
+    if (fs.existsSync(indexHtmlPath)) return String(Math.floor(fs.statSync(indexHtmlPath).mtimeMs));
+  } catch {}
+  return String(Date.now());
+})();
+const CYCLE_EPOCH_MS = Date.now();
 
 const app = express();
 const server = http.createServer(app);
@@ -30,6 +39,7 @@ const worldState = {
   pastVisitors: [],   // capped at MAX_PAST_VISITORS { name, house, joinedAt }
   chatHistory: [],    // capped at MAX_CHAT_HISTORY
   doors: {},
+  roomLights: {}, // roomId -> boolean (true = ON)
   seats: {},
   smartboardSlide: 0,
   auditorium: { spotlightsOn: true, slideIndex: 0 },
@@ -83,11 +93,26 @@ app.get('/health', (_req, res) => {
   });
 });
 
-const distDir = path.join(__dirname, 'dist');
 if (IS_PROD && fs.existsSync(distDir)) {
-  app.use(express.static(distDir, { maxAge: '1d' }));
+  // Long-term immutable caching ONLY for hashed Vite /assets/*
+  app.use('/assets', express.static(path.join(distDir, 'assets'), { maxAge: '1y', immutable: true }));
+  // Static non-HTML files (if any)
+  app.use(express.static(distDir, {
+    index: false,
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('.html')) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
+      }
+    }
+  }));
+  // Strict no-cache for index.html / all fallback routes
   app.get('*', (_req, res) => {
-    res.sendFile(path.join(distDir, 'index.html'));
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.sendFile(indexHtmlPath);
   });
 }
 
@@ -124,10 +149,14 @@ io.on('connection', (socket) => {
 
     socket.emit('world:init', {
       selfId: socket.id,
+      buildId: SERVER_BUILD_ID,
+      cycleEpochMs: CYCLE_EPOCH_MS,
+      serverNowMs: Date.now(),
       players: Array.from(worldState.players.values()),
       visitors: getVisitorPayload(),
       chatHistory: worldState.chatHistory,
       doors: worldState.doors,
+      roomLights: worldState.roomLights,
       seats: worldState.seats,
       smartboardSlide: worldState.smartboardSlide,
       auditorium: worldState.auditorium,
@@ -162,6 +191,12 @@ io.on('connection', (socket) => {
     if (!id) return;
     worldState.doors[id] = Boolean(open);
     io.emit('door:updated', { id, open: worldState.doors[id] });
+  });
+
+  socket.on('light:toggle', ({ roomId, on }) => {
+    if (!roomId) return;
+    worldState.roomLights[roomId] = Boolean(on);
+    io.emit('light:updated', { roomId, on: worldState.roomLights[roomId] });
   });
 
   socket.on('seat:claim', ({ seatId }) => {

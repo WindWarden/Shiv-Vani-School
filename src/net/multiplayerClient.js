@@ -34,6 +34,7 @@ export class MultiplayerClient {
     });
     this.socket.on('player:left', (d) => this.callbacks.onPlayerLeft?.(d));
     this.socket.on('door:updated', (d) => this.callbacks.onDoorUpdated?.(d));
+    this.socket.on('light:updated', (d) => this.callbacks.onLightUpdated?.(d));
     this.socket.on('seat:claimed', (d) => this.callbacks.onSeatClaimed?.(d));
     this.socket.on('seat:released', (d) => this.callbacks.onSeatReleased?.(d));
     this.socket.on('seat:denied', (d) => this.callbacks.onSeatDenied?.(d));
@@ -52,6 +53,7 @@ export class MultiplayerClient {
 
   sendMove(state) { this.emit('player:move', state); }
   sendDoorToggle(id, open) { this.emit('door:toggle', { id, open }); }
+  sendLightToggle(roomId, on) { this.emit('light:toggle', { roomId, on }); }
   sendSeatClaim(seatId) { this.emit('seat:claim', { seatId }); }
   sendSeatRelease(seatId) { this.emit('seat:release', { seatId }); }
   sendSmartboardCycle(slideIndex) { this.emit('smartboard:cycle', { slideIndex }); }

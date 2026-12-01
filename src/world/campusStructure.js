@@ -70,29 +70,37 @@ function buildSwitchbackStaircase(parent, bounds, matLib, physics, isRedTower) {
 
     if (f < 3) {
       const midY = fy + FLOOR_HEIGHT * 0.5;
-      // Mid-Landing on East side
+      // Mid-Landing on East side + steel post
       addBox(parent, x2 - midX, SLAB_THICKNESS, d - 0.4, (midX + x2) * 0.5, midY - SLAB_THICKNESS * 0.5, zMid, matLib.stairStep);
+      addBox(parent, 0.06, 0.95, 0.06, midX + 0.1, midY + 0.48, zMid, matLib.steelPipe);
       physics.addFloorSlab(midX - 0.15, z1, x2, z2, midY);
 
-      // Flight A (goes UP in +X from fy to midY along north half of tower)
-      const steps = 8;
+      // Flight A (goes UP in +X from fy to midY along north half of tower) with 10 distinct steps + sloped handrail
+      const steps = 10;
       const stepRun = flightLen / steps;
       const stepRise = (FLOOR_HEIGHT * 0.5) / steps;
       for (let s = 0; s < steps; s++) {
         const sx = x1 + landW + (s + 0.5) * stepRun;
         const sy = fy + (s + 0.5) * stepRise;
-        addBox(parent, stepRun + 0.04, stepRise, flightZ2 - flightZ1, sx, sy, (flightZ1 + flightZ2) * 0.5, matLib.stairStep);
+        addBox(parent, stepRun + 0.03, stepRise, flightZ2 - flightZ1, sx, sy, (flightZ1 + flightZ2) * 0.5, matLib.stairStep, false, true);
       }
       physics.addRamp(x1 + landW - 0.1, flightZ1 - 0.1, midX + 0.1, flightZ2 + 0.1, 'x', fy, midY);
-      // Handrail between flights
-      addBox(parent, flightLen, 0.06, 0.06, x1 + landW + flightLen * 0.5, fy + 1.9, zMid, matLib.steelPipe);
+      const railLen = Math.hypot(flightLen, FLOOR_HEIGHT * 0.5);
+      const railA = new THREE.Mesh(new THREE.BoxGeometry(railLen, 0.05, 0.05), matLib.steelPipe);
+      railA.position.set(x1 + landW + flightLen * 0.5, fy + FLOOR_HEIGHT * 0.25 + 0.92, flightZ2 + 0.04);
+      railA.rotation.z = Math.atan2(FLOOR_HEIGHT * 0.5, flightLen);
+      parent.add(railA);
 
       // Flight B (goes UP in -X from midY to fy + FLOOR_HEIGHT along south half of tower)
       for (let s = 0; s < steps; s++) {
         const sx = midX - (s + 0.5) * stepRun;
         const sy = midY + (s + 0.5) * stepRise;
-        addBox(parent, stepRun + 0.04, stepRise, flightZ4 - flightZ3, sx, sy, (flightZ3 + flightZ4) * 0.5, matLib.stairStep);
+        addBox(parent, stepRun + 0.03, stepRise, flightZ4 - flightZ3, sx, sy, (flightZ3 + flightZ4) * 0.5, matLib.stairStep, false, true);
       }
+      const railB = new THREE.Mesh(new THREE.BoxGeometry(railLen, 0.05, 0.05), matLib.steelPipe);
+      railB.position.set(x1 + landW + flightLen * 0.5, midY + FLOOR_HEIGHT * 0.25 + 0.92, flightZ3 - 0.04);
+      railB.rotation.z = -Math.atan2(FLOOR_HEIGHT * 0.5, flightLen);
+      parent.add(railB);
       // Note: addRamp 'x' interpolates yStart at minX -> yEnd at maxX, so minX is top (fy+FLOOR_HEIGHT) and maxX is bottom (midY)
       physics.addRamp(x1 + landW - 0.1, flightZ3 - 0.1, midX + 0.1, flightZ4 + 0.1, 'x', fy + FLOOR_HEIGHT, midY);
     }
@@ -477,17 +485,49 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
     }
   }
 
-  // Render all 230+ CCTV cameras with a single InstancedMesh
+  // Render all 230+ CCTV cameras with a single InstancedMesh + blinking red LEDs
   const camGeo = new THREE.SphereGeometry(0.11, 8, 8);
   const camInst = new THREE.InstancedMesh(camGeo, matLib.cctvBlack, cctvPositions.length);
+  const ledGeo = new THREE.SphereGeometry(0.035, 6, 6);
+  const ledMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  const ledInst = new THREE.InstancedMesh(ledGeo, ledMat, cctvPositions.length);
   cctvPositions.forEach(([x, y, z], i) => {
     dummy.position.set(x, y, z);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.set(1, 0.75, 1.3);
     dummy.updateMatrix();
     camInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(x, y - 0.04, z + 0.1);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    ledInst.setMatrixAt(i, dummy.matrix);
   });
-  group.add(camInst);
+  group.add(camInst, ledInst);
+
+  // Steel Water Coolers, Notice Boards & 4-House Boards on Floors 0–3
+  const noticeGeo = new THREE.PlaneGeometry(1.8, 0.9);
+  for (let f = 0; f < 4; f++) {
+    const fy = FLOOR_Y[f];
+    // Steel Water Cooler on West Balcony
+    addBox(group, 1.2, 1.05, 0.5, -14.5, fy + 0.525, -4.0, matLib.steelPipe, false, true);
+    // Notice Board & 4-House Board on North Balcony wall
+    const nb = new THREE.Mesh(noticeGeo, matLib.noticeBoard);
+    nb.position.set(-15.5, fy + 1.8, -14.85);
+    const hb = new THREE.Mesh(noticeGeo, matLib.houseBoard);
+    hb.position.set(15.5, fy + 1.8, -14.85);
+    group.add(nb, hb);
+  }
+
+  // Trophy Showcase Cabinet near Ground Reception / Principal's Office
+  addBox(group, 1.8, 2.1, 0.45, 2.8, 1.05, 15.35, matLib.woodDoor, false, true);
+  addBox(group, 1.65, 1.6, 0.47, 2.8, 1.2, 15.35, matLib.clearGlass, false, false);
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.9, roughness: 0.2 });
+  for (let tx = 2.2; tx <= 3.4; tx += 0.4) {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.04, 0.24, 8), goldMat);
+    cup.position.set(tx, 1.45, 15.35);
+    group.add(cup);
+  }
 
   // Render all Outdoor AC compressor units with InstancedMesh
   const acGeo = new THREE.BoxGeometry(0.75, 0.52, 0.28);
@@ -502,5 +542,8 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
   group.add(acInst);
 
   scene.add(group);
-  return { group, cctvCount: cctvPositions.length };
+  const updateCctvLeds = (timeSec) => {
+    ledInst.visible = Math.sin(timeSec * 4.0) > 0;
+  };
+  return { group, cctvCount: cctvPositions.length, updateCctvLeds };
 }

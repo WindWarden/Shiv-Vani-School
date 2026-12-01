@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createShirtStripeTexture, createUniformCheckTexture } from '../world/materials.js';
+import { createShirtStripeTexture, createUniformCheckTexture, createContactShadowTexture } from '../world/materials.js';
 
 export const HOUSE_COLORS = {
   aravali: 0xdc2626,
@@ -47,8 +47,10 @@ function getShared() {
       belt: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45 }),
       buckle: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8, roughness: 0.25 }),
       eyeWhite: new THREE.MeshBasicMaterial({ color: 0xffffff }),
-      eyePupil: new THREE.MeshBasicMaterial({ color: 0x111827 })
-    }
+      eyePupil: new THREE.MeshBasicMaterial({ color: 0x111827 }),
+      blobShadow: new THREE.MeshBasicMaterial({ map: createContactShadowTexture(), transparent: true, depthWrite: false })
+    },
+    blobGeo: new THREE.PlaneGeometry(0.75, 0.75)
   };
   return shared;
 }
@@ -59,6 +61,12 @@ export function createStylizedStudent(house = 'aravali', gender = 'boy') {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
+
+  // Blob contact shadow under feet
+  const blob = new THREE.Mesh(s.blobGeo, s.mat.blobShadow);
+  blob.rotation.x = -Math.PI / 2;
+  blob.position.y = 0.025;
+  root.add(blob);
 
   // Torso (fitted white collared shirt for girl, striped shirt for boy)
   const torso = new THREE.Mesh(isGirl ? s.geo.torsoGirl : s.geo.torsoBoy, isGirl ? s.mat.shirtWhite : s.mat.shirt);
