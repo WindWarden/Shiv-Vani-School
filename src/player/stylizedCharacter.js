@@ -13,27 +13,28 @@ function getShared() {
   if (shared) return shared;
   shared = {
     geo: {
-      torsoBoy: new THREE.BoxGeometry(0.38, 0.48, 0.21),
-      torsoGirl: new THREE.BoxGeometry(0.32, 0.44, 0.19),
+      torsoBoy: new THREE.CapsuleGeometry(0.16, 0.24, 6, 12),
+      torsoGirl: new THREE.CapsuleGeometry(0.14, 0.22, 6, 12),
+      collar: new THREE.CylinderGeometry(0.08, 0.115, 0.06, 10),
       skirt: new THREE.CylinderGeometry(0.155, 0.24, 0.31, 14),
       neck: new THREE.CylinderGeometry(0.055, 0.065, 0.1, 8),
       head: new THREE.SphereGeometry(0.145, 14, 12),
       hairTop: new THREE.SphereGeometry(0.152, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
-      ponytail: new THREE.CylinderGeometry(0.055, 0.035, 0.32, 8),
-      hairBack: new THREE.BoxGeometry(0.24, 0.24, 0.08),
+      ponytail: new THREE.CapsuleGeometry(0.042, 0.24, 4, 8),
+      hairBack: new THREE.SphereGeometry(0.135, 10, 8),
       eyeWhite: new THREE.SphereGeometry(0.024, 8, 8),
       eyePupil: new THREE.SphereGeometry(0.014, 6, 6),
-      tie: new THREE.BoxGeometry(0.065, 0.3, 0.025),
-      belt: new THREE.BoxGeometry(0.39, 0.055, 0.22),
+      tie: new THREE.BoxGeometry(0.06, 0.28, 0.024),
+      belt: new THREE.CylinderGeometry(0.175, 0.175, 0.055, 14),
       buckle: new THREE.BoxGeometry(0.06, 0.05, 0.03),
-      badge: new THREE.BoxGeometry(0.09, 0.09, 0.02),
-      sleeve: new THREE.BoxGeometry(0.12, 0.2, 0.12),
-      forearm: new THREE.CylinderGeometry(0.045, 0.04, 0.24, 8),
+      badge: new THREE.BoxGeometry(0.08, 0.08, 0.02),
+      sleeve: new THREE.CapsuleGeometry(0.055, 0.12, 4, 8),
+      forearm: new THREE.CapsuleGeometry(0.042, 0.20, 4, 8),
       hand: new THREE.SphereGeometry(0.046, 8, 8),
-      legBoy: new THREE.BoxGeometry(0.145, 0.66, 0.155),
-      legGirlUpper: new THREE.CylinderGeometry(0.056, 0.048, 0.34, 8),
-      sockGirl: new THREE.CylinderGeometry(0.05, 0.045, 0.34, 8),
-      shoe: new THREE.BoxGeometry(0.155, 0.095, 0.23)
+      legBoy: new THREE.CapsuleGeometry(0.068, 0.50, 4, 10),
+      legGirlUpper: new THREE.CapsuleGeometry(0.054, 0.24, 4, 8),
+      sockGirl: new THREE.CapsuleGeometry(0.048, 0.24, 4, 8),
+      shoe: new THREE.CapsuleGeometry(0.062, 0.11, 4, 8)
     },
     mat: {
       shirt: new THREE.MeshStandardMaterial({ map: createShirtStripeTexture(), roughness: 0.65 }),
@@ -68,11 +69,14 @@ export function createStylizedStudent(house = 'aravali', gender = 'boy') {
   blob.position.y = 0.025;
   root.add(blob);
 
-  // Torso (fitted white collared shirt for girl, striped shirt for boy)
+  // Smooth rounded torso & collar
   const torso = new THREE.Mesh(isGirl ? s.geo.torsoGirl : s.geo.torsoBoy, isGirl ? s.mat.shirtWhite : s.mat.shirt);
   torso.position.y = 1.05;
+  torso.scale.set(1.16, 1.0, 0.72);
   torso.castShadow = true;
-  body.add(torso);
+  const collar = new THREE.Mesh(s.geo.collar, isGirl ? s.mat.shirtWhite : s.mat.shirt);
+  collar.position.y = 1.29;
+  body.add(torso, collar);
 
   // Pleated check mini skirt for Girl
   if (isGirl) {
@@ -83,14 +87,14 @@ export function createStylizedStudent(house = 'aravali', gender = 'boy') {
   }
 
   // Tie, Belt, Buckle, House Badge
-  const zFront = isGirl ? -0.10 : -0.11;
+  const zFront = isGirl ? -0.105 : -0.115;
   const tie = new THREE.Mesh(s.geo.tie, s.mat.tie);
   tie.position.set(0, 1.09, zFront);
   const belt = new THREE.Mesh(s.geo.belt, s.mat.belt);
   belt.position.y = 0.82;
-  if (isGirl) belt.scale.set(0.86, 1, 0.9);
+  belt.scale.set(isGirl ? 0.92 : 1.05, 1, 0.72);
   const buckle = new THREE.Mesh(s.geo.buckle, s.mat.buckle);
-  buckle.position.set(0, 0.82, zFront - 0.005);
+  buckle.position.set(0, 0.82, zFront - 0.008);
   const badgeMat = new THREE.MeshStandardMaterial({ color: HOUSE_COLORS[house] || 0xdc2626, roughness: 0.45 });
   const badge = new THREE.Mesh(s.geo.badge, badgeMat);
   badge.position.set(0.095, 1.18, zFront);
@@ -164,7 +168,8 @@ export function createStylizedStudent(house = 'aravali', gender = 'boy') {
       pivot.add(leg);
     }
     const shoe = new THREE.Mesh(s.geo.shoe, s.mat.shoe);
-    shoe.position.set(0, -0.69, -0.035);
+    shoe.rotation.x = Math.PI / 2;
+    shoe.position.set(0, -0.71, -0.035);
     pivot.add(shoe);
     body.add(pivot);
     return pivot;

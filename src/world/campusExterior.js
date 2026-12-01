@@ -249,9 +249,12 @@ export function buildCampusExterior(scene, matLib, physics, onInteract, dayNight
   });
 
   // 3. Entry Breezeway Tunnel (svms gate after.jpeg) — X: -10.5..-4.5, Z: 12..29
-  const breezeFloor = new THREE.Mesh(new THREE.PlaneGeometry(6.0, 17.0), matLib.breezewayFloor);
+  const breezeGeo = new THREE.PlaneGeometry(6.0, 17.0);
+  const bUv = breezeGeo.attributes.uv;
+  for (let i = 0; i < bUv.count; i++) bUv.setXY(i, bUv.getX(i) * (6.0 / 2.4), bUv.getY(i) * (17.0 / 4.8));
+  const breezeFloor = new THREE.Mesh(breezeGeo, matLib.breezewayFloor);
   breezeFloor.rotation.x = -Math.PI / 2;
-  breezeFloor.position.set(-7.5, 0.03, 20.5);
+  breezeFloor.position.set(-7.5, 0.02, 20.5);
   breezeFloor.receiveShadow = true;
   group.add(breezeFloor);
 
@@ -263,9 +266,9 @@ export function buildCampusExterior(scene, matLib, physics, onInteract, dayNight
     addBox(group, 0.45, 3.95, 0.45, -4.7, 1.98, pz, matLib.whitePillar);
     addPottedPlant(group, -9.85, 0, pz + 1.4, matLib, 0.9);
   }
-  // Ceiling tube lights in breezeway (auto-brighten at night)
-  const tubeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff7ed, emissiveIntensity: 0.25 });
-  dayNight?.registerNightFixture(tubeMat, 1.35);
+  // Ceiling tube lights in breezeway (dim at night so flashlight stays essential)
+  const tubeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff7ed, emissiveIntensity: 0.1 });
+  dayNight?.registerNightFixture(tubeMat, 0.22);
   for (let pz = 14.5; pz <= 27.0; pz += 4.2) {
     addBox(group, 1.4, 0.08, 0.14, -7.5, 3.9, pz, tubeMat, false, false);
   }
@@ -306,10 +309,13 @@ export function buildCampusExterior(scene, matLib, physics, onInteract, dayNight
     }
   });
 
-  // 4. Central Courtyard (X: -14..+14, Z: -12..+12)
-  const court = new THREE.Mesh(new THREE.PlaneGeometry(34, 30), matLib.courtyardFloor);
+  // 4. Central Courtyard (X: -14..+14, Z: -12..+12) with world-scale square tiles
+  const courtGeo = new THREE.PlaneGeometry(34, 30);
+  const cUv = courtGeo.attributes.uv;
+  for (let i = 0; i < cUv.count; i++) cUv.setXY(i, cUv.getX(i) * 7, cUv.getY(i) * 6);
+  const court = new THREE.Mesh(courtGeo, matLib.courtyardFloor);
   court.rotation.x = -Math.PI / 2;
-  court.position.set(0, 0.01, 0);
+  court.position.set(0, 0.006, 0);
   court.receiveShadow = true;
   group.add(court);
 
@@ -453,9 +459,9 @@ export function buildCampusExterior(scene, matLib, physics, onInteract, dayNight
     onInteract: () => audio?.playSchoolBell()
   });
 
-  // 11. Night Courtyard Floodlights (mounted high on walls, glow warmly at night)
-  const floodMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfef08a, emissiveIntensity: 0.05 });
-  dayNight?.registerNightFixture(floodMat, 1.6);
+  // 11. Dim Courtyard Marker Fixtures (keep courtyard dark at night)
+  const floodMat = new THREE.MeshStandardMaterial({ color: 0x475569, emissive: 0xfef08a, emissiveIntensity: 0.02 });
+  dayNight?.registerNightFixture(floodMat, 0.12);
   for (const [fx, fz] of [[-13.8, -11.5], [13.8, -11.5], [-13.8, 11.5], [13.8, 11.5]]) {
     addBox(group, 0.45, 0.25, 0.25, fx, 11.8, fz, floodMat, false, false);
   }

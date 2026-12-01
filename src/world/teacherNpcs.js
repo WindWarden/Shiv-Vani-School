@@ -45,25 +45,27 @@ function buildTeacherMesh({ torsoW, heightScale, outfitColor, labCoat, specs, ha
     g.add(shoe);
   }
 
-  // Torso (with optional crisp white Lab Coat for Sneha Mam)
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(torsoW, 0.5, 0.22), labCoat ? coatMat : outfitMat);
+  // Smooth rounded Torso (with optional crisp white Lab Coat for Sneha Mam)
+  const torso = new THREE.Mesh(
+    new THREE.CapsuleGeometry(torsoW * 0.4, 0.26, 6, 12),
+    labCoat ? coatMat : outfitMat
+  );
+  torso.scale.set(1.12, 1.0, 0.68);
   torso.position.y = 1.04;
   g.add(torso);
   if (labCoat) {
-    // Inner formal top visible at front V-neck
-    const inner = new THREE.Mesh(new THREE.BoxGeometry(torsoW * 0.42, 0.44, 0.23), outfitMat);
-    inner.position.y = 1.06;
+    const inner = new THREE.Mesh(new THREE.CapsuleGeometry(torsoW * 0.2, 0.24, 4, 8), outfitMat);
+    inner.position.set(0, 1.06, 0.03);
     g.add(inner);
   } else {
-    // ID Lanyard
-    const lan = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.28, 0.23), lanyardMat);
+    const lan = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.28, 0.22), lanyardMat);
     lan.position.y = 1.12;
     g.add(lan);
   }
 
-  // Arms
-  for (const ax of [-(torsoW * 0.5 + 0.06), torsoW * 0.5 + 0.06]) {
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.44, 8), labCoat ? coatMat : outfitMat);
+  // Smooth Capsule Arms
+  for (const ax of [-(torsoW * 0.5 + 0.05), torsoW * 0.5 + 0.05]) {
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.046, 0.34, 4, 8), labCoat ? coatMat : outfitMat);
     arm.position.set(ax, 1.02, 0);
     const hand = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), skinMat);
     hand.position.set(ax, 0.78, 0);

@@ -3,11 +3,12 @@ import * as THREE from 'three';
 const CYCLE_SECONDS = 600; // 5 min Day + 5 min Night
 
 export class DayNightCycle {
-  constructor(scene, sunLight, hemiLight, ambientLight) {
+  constructor(scene, sunLight, hemiLight, ambientLight, renderer) {
     this.scene = scene;
     this.sunLight = sunLight;
     this.hemiLight = hemiLight;
     this.ambientLight = ambientLight;
+    this.renderer = renderer;
     this.epochMs = Date.now();
     this.nightFactor = 0;
 
@@ -101,8 +102,8 @@ export class DayNightCycle {
     const dayBot = new THREE.Color(0xbae6fd);
     const duskTop = new THREE.Color(0x312e81);
     const duskBot = new THREE.Color(0xfb923c);
-    const nightTop = new THREE.Color(0x020617);
-    const nightBot = new THREE.Color(0x0f172a);
+    const nightTop = new THREE.Color(0x010206);
+    const nightBot = new THREE.Color(0x020308);
 
     const topCol = dayTop.clone().lerp(nightTop, this.nightFactor).lerp(duskTop, sunsetFactor * 0.65);
     const botCol = dayBot.clone().lerp(nightBot, this.nightFactor).lerp(duskBot, sunsetFactor * 0.75);
@@ -113,23 +114,27 @@ export class DayNightCycle {
     // Stars twinkle
     this.starMat.opacity = Math.max(0, (this.nightFactor - 0.25) / 0.75) * (0.8 + Math.sin(nowMs * 0.003) * 0.2);
 
-    // Directional, Hemisphere & Ambient light (drops to ~2% pitch-dark at midnight)
+    // True Pitch-Black Night (2% IBL environment + 1-2% ambient/hemi/moonlight)
     if (sinP >= -0.05) {
       this.sunLight.position.set(cosP * 55, Math.max(12, sinP * 60), 28);
       this.sunLight.color.setHex(0xfffbeb).lerp(new THREE.Color(0xfdba74), sunsetFactor * 0.6);
-      this.sunLight.intensity = THREE.MathUtils.lerp(1.45, 0.35, sunsetFactor);
+      this.sunLight.intensity = THREE.MathUtils.lerp(1.25, 0.25, sunsetFactor);
     } else {
       this.sunLight.position.set(-cosP * 45, Math.max(18, -sinP * 55), -25);
-      this.sunLight.color.setHex(0x64748b);
-      this.sunLight.intensity = 0.04;
+      this.sunLight.color.setHex(0x475569);
+      this.sunLight.intensity = 0.02;
     }
 
-    this.hemiLight.intensity = THREE.MathUtils.lerp(0.88, 0.03, this.nightFactor);
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(1.0, 0.02, this.nightFactor);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(0.68, 0.015, this.nightFactor);
     if (this.ambientLight) {
-      this.ambientLight.intensity = THREE.MathUtils.lerp(0.38, 0.02, this.nightFactor);
+      this.ambientLight.intensity = THREE.MathUtils.lerp(0.22, 0.01, this.nightFactor);
+    }
+    if (this.renderer) {
+      this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.05, 0.85, this.nightFactor);
     }
     if (this.scene.fog && typeof this.scene.fog.density === 'number') {
-      this.scene.fog.density = THREE.MathUtils.lerp(0.004, 0.015, this.nightFactor);
+      this.scene.fog.density = THREE.MathUtils.lerp(0.004, 0.022, this.nightFactor);
     }
 
     // Auto toggle courtyard floodlights & corridor tube lights at dusk/night

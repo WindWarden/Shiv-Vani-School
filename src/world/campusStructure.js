@@ -9,8 +9,27 @@ import {
 } from './campusData.js';
 import { createPlaqueTexture, createWashroomSignTexture, createDirectionSignTexture } from './materials.js';
 
-function addBox(parent, w, h, d, x, y, z, mat, castShadow = true, receiveShadow = true) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+function addBox(parent, w, h, d, x, y, z, mat, castShadow = true, receiveShadow = true, tileMode = null) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  if (tileMode === 'floor') {
+    const uv = geo.attributes.uv;
+    const norm = geo.attributes.normal;
+    for (let i = 0; i < uv.count; i++) {
+      const ny = Math.abs(norm.getY(i));
+      if (ny > 0.5) uv.setXY(i, uv.getX(i) * (w / 2.4), uv.getY(i) * (d / 4.8));
+      else uv.setXY(i, uv.getX(i) * (Math.max(w, d) / 2.4), uv.getY(i) * (h / 2.4));
+    }
+  } else if (tileMode === 'wall') {
+    const uv = geo.attributes.uv;
+    const norm = geo.attributes.normal;
+    const len = Math.max(w, d);
+    for (let i = 0; i < uv.count; i++) {
+      if (Math.abs(norm.getY(i)) < 0.5) {
+        uv.setXY(i, uv.getX(i) * (len / 2.6), uv.getY(i));
+      }
+    }
+  }
+  const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
   m.castShadow = castShadow;
   m.receiveShadow = receiveShadow;
@@ -137,16 +156,16 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
   for (let f = 1; f <= 3; f++) {
     const fy = FLOOR_Y[f];
     const sy = fy - SLAB_THICKNESS * 0.5;
-    // Visual slabs for North, West, East, South wings (glossy corridor tiles on interior floors)
+    // Visual slabs for North, West, East, South wings (world-scale glossy corridor tiles — zero stretching!)
     const slabMat = matLib.interiorFloor;
-    addBox(group, 64, SLAB_THICKNESS, 7.5, 0, sy, -25.25, slabMat);
-    addBox(group, 8.5, SLAB_THICKNESS, 9.5, -27.75, sy, -16.75, slabMat);
-    addBox(group, 49, SLAB_THICKNESS, 9.5, 7.5, sy, -16.75, slabMat);
-    addBox(group, 18, SLAB_THICKNESS, 27, -23, sy, 1.5, slabMat);
-    addBox(group, 18, SLAB_THICKNESS, 23.5, 23, sy, -0.25, slabMat);
-    addBox(group, 12, SLAB_THICKNESS, 6, 26, sy, 14.5, slabMat);
-    addBox(group, 46, SLAB_THICKNESS, 17, -9, sy, 20.5, slabMat);
-    addBox(group, 12, SLAB_THICKNESS, 11.5, 26, sy, 23.25, slabMat);
+    addBox(group, 64, SLAB_THICKNESS, 7.5, 0, sy, -25.25, slabMat, true, true, 'floor');
+    addBox(group, 8.5, SLAB_THICKNESS, 9.5, -27.75, sy, -16.75, slabMat, true, true, 'floor');
+    addBox(group, 49, SLAB_THICKNESS, 9.5, 7.5, sy, -16.75, slabMat, true, true, 'floor');
+    addBox(group, 18, SLAB_THICKNESS, 27, -23, sy, 1.5, slabMat, true, true, 'floor');
+    addBox(group, 18, SLAB_THICKNESS, 23.5, 23, sy, -0.25, slabMat, true, true, 'floor');
+    addBox(group, 12, SLAB_THICKNESS, 6, 26, sy, 14.5, slabMat, true, true, 'floor');
+    addBox(group, 46, SLAB_THICKNESS, 17, -9, sy, 20.5, slabMat, true, true, 'floor');
+    addBox(group, 12, SLAB_THICKNESS, 11.5, 26, sy, 23.25, slabMat, true, true, 'floor');
 
     registerWalkableWings(fy, f === 3);
   }
@@ -163,9 +182,9 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
   addBox(group, 0.25, 0.7, 25, 14.1, roofY + 0.35, 0, matLib.whiteConcrete);
   addBox(group, 29, 0.7, 0.25, 0, roofY + 0.35, 12.1, matLib.terracottaSolid);
 
-  // 2. White Wing Pillars, Beams & Silver Steel Pipe Balcony Railings (InstancedMesh for 60 FPS)
-  const railHGeo = new THREE.BoxGeometry(1, 0.04, 0.04);
-  const railVGeo = new THREE.BoxGeometry(0.03, 1.0, 0.03);
+  // 2. White Wing Pillars, Beams & Sleeker Silver Steel Pipe Balcony Railings (InstancedMesh)
+  const railHGeo = new THREE.BoxGeometry(1, 0.028, 0.028);
+  const railVGeo = new THREE.BoxGeometry(0.02, 1.0, 0.02);
   const hMatrices = [];
   const vMatrices = [];
   const dummy = new THREE.Object3D();
@@ -202,17 +221,20 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
     );
   };
 
-  // Courtyard White Wing columns along N (-12.1), W (-14.1), E (+14.1)
+  // Courtyard White Wing columns + base plinths along N (-12.1), W (-14.1), E (+14.1)
   const northCols = [-14.0, -7.0, 0.0, 7.0, 14.0];
   for (const cx of northCols) {
     addBox(group, 0.42, FLOOR_HEIGHT * 4, 0.42, cx, FLOOR_HEIGHT * 2, -12.1, matLib.whitePillar);
+    addBox(group, 0.56, 0.24, 0.56, cx, 0.12, -12.1, matLib.marbleTrim, false, true);
     physics.addBoxCollider(cx - 0.22, 0, -12.32, cx + 0.22, FLOOR_HEIGHT * 4, -11.88);
   }
   const sideCols = [-12.0, -4.0, 4.0, 11.5];
   for (const cz of sideCols) {
     addBox(group, 0.42, FLOOR_HEIGHT * 4, 0.42, -14.1, FLOOR_HEIGHT * 2, cz, matLib.whitePillar);
+    addBox(group, 0.56, 0.24, 0.56, -14.1, 0.12, cz, matLib.marbleTrim, false, true);
     physics.addBoxCollider(-14.32, 0, cz - 0.22, -13.88, FLOOR_HEIGHT * 4, cz + 0.22);
     addBox(group, 0.42, FLOOR_HEIGHT * 4, 0.42, 14.1, FLOOR_HEIGHT * 2, cz, matLib.whitePillar);
+    addBox(group, 0.56, 0.24, 0.56, 14.1, 0.12, cz, matLib.marbleTrim, false, true);
     physics.addBoxCollider(13.88, 0, cz - 0.22, 14.32, FLOOR_HEIGHT * 4, cz + 0.22);
   }
 
@@ -332,7 +354,7 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
   const cctvPositions = [];
   const outdoorAcPositions = [];
 
-  const addWallSeg = (x1, z1, x2, z2, fy, mat) => {
+  const addWallSeg = (x1, z1, x2, z2, fy, mat, hasWindow = false) => {
     const key = `${fy.toFixed(1)}:${Math.min(x1, x2).toFixed(2)}:${Math.min(z1, z2).toFixed(2)}:${Math.max(x1, x2).toFixed(2)}:${Math.max(z1, z2).toFixed(2)}`;
     if (wallSet.has(key)) return;
     wallSet.add(key);
@@ -342,15 +364,40 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
     const thick = 0.14;
     const w = dx < 0.05 ? thick : dx;
     const d = dz < 0.05 ? thick : dz;
-    addBox(group, w, WALL_HEIGHT, d, (x1 + x2) * 0.5, fy + WALL_HEIGHT * 0.5, (z1 + z2) * 0.5, mat);
-    physics.addBoxCollider(
-      (x1 + x2) * 0.5 - w * 0.5,
-      fy,
-      (z1 + z2) * 0.5 - d * 0.5,
-      (x1 + x2) * 0.5 + w * 0.5,
-      fy + WALL_HEIGHT,
-      (z1 + z2) * 0.5 + d * 0.5
-    );
+    const len = Math.max(dx, dz);
+    const cx = (x1 + x2) * 0.5;
+    const cz = (z1 + z2) * 0.5;
+
+    // Collider always covers full wall segment
+    physics.addBoxCollider(cx - w * 0.5, fy, cz - d * 0.5, cx + w * 0.5, fy + WALL_HEIGHT, cz + d * 0.5);
+
+    if (hasWindow && len >= 1.85) {
+      // Recessed classroom/lab window with dark frame, tinted glass & 3 horizontal steel grill bars
+      const winLen = Math.min(1.5, len - 0.35);
+      const isX = dx >= dz;
+      // Lower sill (0 -> 1.05m) & upper lintel (2.35 -> WALL_HEIGHT)
+      addBox(group, w, 1.05, d, cx, fy + 0.525, cz, mat, false, true, 'wall');
+      addBox(group, w, WALL_HEIGHT - 2.35, d, cx, fy + 2.35 + (WALL_HEIGHT - 2.35) * 0.5, cz, mat, false, true);
+      // Side piers around window
+      const pierLen = (len - winLen) * 0.5;
+      if (pierLen > 0.05) {
+        if (isX) {
+          addBox(group, pierLen, 1.3, thick, cx - (winLen + pierLen) * 0.5, fy + 1.7, cz, mat, false, true);
+          addBox(group, pierLen, 1.3, thick, cx + (winLen + pierLen) * 0.5, fy + 1.7, cz, mat, false, true);
+        } else {
+          addBox(group, thick, 1.3, pierLen, cx, fy + 1.7, cz - (winLen + pierLen) * 0.5, mat, false, true);
+          addBox(group, thick, 1.3, pierLen, cx, fy + 1.7, cz + (winLen + pierLen) * 0.5, mat, false, true);
+        }
+      }
+      // Glass pane + dark sill/frame + 3 horizontal steel grill bars
+      addBox(group, isX ? winLen : 0.04, 1.26, isX ? 0.04 : winLen, cx, fy + 1.7, cz, matLib.blueGlass, false, false);
+      addBox(group, isX ? winLen + 0.08 : 0.2, 0.06, isX ? 0.2 : winLen + 0.08, cx, fy + 1.06, cz, matLib.darkGreyMetal, false, false);
+      for (const gy of [1.35, 1.68, 2.02]) {
+        addBox(group, isX ? winLen : 0.06, 0.025, isX ? 0.06 : winLen, cx, fy + gy, cz, matLib.steelPipe, false, false);
+      }
+    } else {
+      addBox(group, w, WALL_HEIGHT, d, cx, fy + WALL_HEIGHT * 0.5, cz, mat, false, true, mat === matLib.corridorDado ? 'wall' : null);
+    }
   };
 
   for (const room of CAMPUS_ROOMS) {
@@ -372,19 +419,26 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
         if (s.ax === 'x') addWallSeg(s.a1, s.fixed, s.a2, s.fixed, fy, wallMat);
         else addWallSeg(s.fixed, s.a1, s.fixed, s.a2, fy, wallMat);
       } else {
-        // Doorway wall with 1.25m gap centered (except Auditorium East door aligns with Staircase Tower at Z = 14.5)
+        // Doorway wall with 1.25m gap + recessed classroom/lab windows on corridor side
         const mid = room.id === 'AUDITORIUM' ? 14.5 : (s.a1 + s.a2) * 0.5;
         const halfGap = room.id === 'AUDITORIUM' ? 0.85 : 0.64;
+        const wantWin = room.category === 'classroom' || room.category === 'lab' || room.category === 'library';
         if (s.ax === 'x') {
-          addWallSeg(s.a1, s.fixed, mid - halfGap, s.fixed, fy, wallMat);
-          addWallSeg(mid + halfGap, s.fixed, s.a2, s.fixed, fy, wallMat);
-          // Header above door
-          addBox(group, halfGap * 2, WALL_HEIGHT - 2.32, 0.14, mid, fy + 2.32 + (WALL_HEIGHT - 2.32) * 0.5, s.fixed, wallMat);
-          // Windows next to door for daylight into corridors (when wide enough)
+          addWallSeg(s.a1, s.fixed, mid - halfGap, s.fixed, fy, wallMat, wantWin);
+          addWallSeg(mid + halfGap, s.fixed, s.a2, s.fixed, fy, wallMat, wantWin);
+          addBox(group, halfGap * 2, WALL_HEIGHT - 2.32, 0.14, mid, fy + 2.32 + (WALL_HEIGHT - 2.32) * 0.5, s.fixed, wallMat, false, true);
+          // Recessed door frame jambs + overhead lintel
+          addBox(group, 0.08, 2.32, 0.2, mid - halfGap + 0.04, fy + 1.16, s.fixed, matLib.darkGreyMetal, false, false);
+          addBox(group, 0.08, 2.32, 0.2, mid + halfGap - 0.04, fy + 1.16, s.fixed, matLib.darkGreyMetal, false, false);
+          addBox(group, halfGap * 2, 0.08, 0.2, mid, fy + 2.32, s.fixed, matLib.darkGreyMetal, false, false);
         } else {
-          addWallSeg(s.fixed, s.a1, s.fixed, mid - halfGap, fy, wallMat);
-          addWallSeg(s.fixed, mid + halfGap, s.fixed, s.a2, fy, wallMat);
-          addBox(group, 0.14, WALL_HEIGHT - 2.32, halfGap * 2, s.fixed, fy + 2.32 + (WALL_HEIGHT - 2.32) * 0.5, mid, wallMat);
+          addWallSeg(s.fixed, s.a1, s.fixed, mid - halfGap, fy, wallMat, wantWin);
+          addWallSeg(s.fixed, mid + halfGap, s.fixed, s.a2, fy, wallMat, wantWin);
+          addBox(group, 0.14, WALL_HEIGHT - 2.32, halfGap * 2, s.fixed, fy + 2.32 + (WALL_HEIGHT - 2.32) * 0.5, mid, wallMat, false, true);
+          // Recessed door frame jambs + overhead lintel
+          addBox(group, 0.2, 2.32, 0.08, s.fixed, fy + 1.16, mid - halfGap + 0.04, matLib.darkGreyMetal, false, false);
+          addBox(group, 0.2, 2.32, 0.08, s.fixed, fy + 1.16, mid + halfGap - 0.04, matLib.darkGreyMetal, false, false);
+          addBox(group, 0.2, 0.08, halfGap * 2, s.fixed, fy + 2.32, mid, matLib.darkGreyMetal, false, false);
         }
 
         // Animated Hinged Door + Blue Room Plaque

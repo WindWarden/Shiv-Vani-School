@@ -1,10 +1,37 @@
 import * as THREE from 'three';
 
+function createGhostMesh(auraColor = 0x38bdf8, eyeColor = 0xef4444) {
+  const g = new THREE.Group();
+  const auraMat = new THREE.MeshStandardMaterial({
+    color: auraColor,
+    emissive: auraColor,
+    emissiveIntensity: 0.85,
+    transparent: true,
+    opacity: 0.52,
+    roughness: 0.3
+  });
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.85, 6, 12), auraMat);
+  body.position.y = 0.85;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), auraMat);
+  head.position.y = 1.56;
+
+  const eyeMat = new THREE.MeshBasicMaterial({ color: eyeColor });
+  for (const ex of [-0.065, 0.065]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), eyeMat);
+    eye.position.set(ex, 1.59, 0.17);
+    g.add(eye);
+  }
+  g.add(body, head);
+  g.visible = false;
+  return { group: g, auraMat };
+}
+
 export class NightHorrorSystem {
-  constructor(scene) {
+  constructor(scene, audio) {
+    this.audio = audio;
     this.flickerTubes = [];
     this.exitSigns = [];
-    this._cooldown = 0;
+    this._hbTimer = 0;
 
     // 1. 3 Flickering Corridor Tube Lights
     const tubeGeo = new THREE.BoxGeometry(1.3, 0.07, 0.14);
@@ -20,8 +47,8 @@ export class NightHorrorSystem {
       this.flickerTubes.push({ mat, seed: x * 1.7 + z });
     }
 
-    // 2. Faint Red Emergency Exit Glow in Stairwells (Floors 0–3)
-    const exitGeo = new THREE.BoxGeometry(0.55, 0.22, 0.06);
+    // 2. Faint Red Emergency Exit Dots in Stairwells (Floors 0–3)
+    const exitGeo = new THREE.BoxGeometry(0.45, 0.18, 0.05);
     for (let f = 0; f < 4; f++) {
       const fy = f * 4.2 + 2.8;
       for (const [ex, ez] of [[15.0, 17.3], [-20.0, -21.3]]) {
@@ -33,87 +60,111 @@ export class NightHorrorSystem {
       }
     }
 
-    // 3. Mysterious Shadow Silhouette with Faint Glowing Eyes
-    this.shadow = new THREE.Group();
-    const darkMat = new THREE.MeshBasicMaterial({ color: 0x050508, transparent: true, opacity: 0.92 });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 1.4, 8), darkMat);
-    body.position.y = 0.72;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), darkMat);
-    head.position.y = 1.56;
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
-    for (const ex of [-0.045, 0.045]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), eyeMat);
-      eye.position.set(ex, 1.58, 0.13);
-      this.shadow.add(eye);
-    }
-    this.shadow.add(body, head);
-    this.shadow.visible = false;
-    scene.add(this.shadow);
-
-    this.spots = [
-      { x: -15.5, y: 4.2, z: -13.5, ry: 0 },
-      { x: 15.5, y: 8.4, z: -10.5, ry: 0 },
-      { x: 0, y: 12.6, z: -13.5, ry: 0 },
-      { x: -24.5, y: 0, z: 0, ry: Math.PI * 0.5 }
+    // 3. 3 Roaming Glowing School Ghosts (Corridors, Staircases, Auditorium)
+    const routes = [
+      {
+        floor: 1,
+        y: 4.2,
+        aura: 0x38bdf8,
+        eye: 0xef4444,
+        pts: [[-15.5, -13.5], [15.5, -13.5], [15.5, 10.0], [-15.5, 10.0]]
+      },
+      {
+        floor: 2,
+        y: 8.4,
+        aura: 0xa855f7,
+        eye: 0xfef08a,
+        pts: [[24.5, -14.0], [24.5, 12.0], [-24.5, 12.0], [-24.5, -14.0]]
+      },
+      {
+        floor: 3,
+        y: 12.6,
+        aura: 0x22d3ee,
+        eye: 0xef4444,
+        pts: [[-10.0, 20.5], [10.0, 20.5], [15.5, 13.5], [-15.5, -13.5]]
+      }
     ];
-    this.spotIdx = 0;
+
+    this.ghosts = routes.map((r) => {
+      const { group, auraMat } = createGhostMesh(r.aura, r.eye);
+      group.position.set(r.pts[0][0], r.y, r.pts[0][1]);
+      scene.add(group);
+      return { ...r, group, auraMat, wpIdx: 1, speed: 2.1, active: false };
+    });
+  }
+
+  getActiveGhosts() {
+    return this.ghosts
+      .filter((g) => g.active)
+      .map((g) => ({ x: g.group.position.x, y: g.y, z: g.group.position.z, floor: g.floor }));
   }
 
   update(dt, timeSec, nightFactor, playerPos, playerYaw, flashlightOn) {
-    const isNight = nightFactor > 0.5;
+    const isNight = nightFactor > 0.45;
 
-    // Flickering corridor tube lights
     for (const ft of this.flickerTubes) {
       if (!isNight) {
-        ft.mat.emissiveIntensity = 0.05;
+        ft.mat.emissiveIntensity = 0.02;
       } else {
         const n = Math.sin(timeSec * 19 + ft.seed) * Math.sin(timeSec * 7.3 + ft.seed);
-        ft.mat.emissiveIntensity = n > 0.35 ? 1.4 : (n > -0.2 ? 0.15 : 0.0);
+        ft.mat.emissiveIntensity = n > 0.35 ? 1.1 : (n > -0.2 ? 0.12 : 0.0);
       }
     }
 
-    // Red emergency exit glow
     for (const em of this.exitSigns) {
-      em.emissiveIntensity = isNight ? 0.9 * nightFactor : 0.05;
+      em.emissiveIntensity = isNight ? 0.65 * nightFactor : 0.02;
     }
 
-    // Shadow silhouette spawns far away at night, vanishes if player gets close or shines flashlight on it
-    if (!isNight) {
-      this.shadow.visible = false;
-      return;
-    }
+    let nearestDist = Infinity;
+    for (const gh of this.ghosts) {
+      gh.active = isNight;
+      gh.group.visible = isNight;
+      if (!isNight) continue;
 
-    if (this._cooldown > 0) {
-      this._cooldown -= dt;
-      return;
-    }
-
-    if (!this.shadow.visible) {
-      const sp = this.spots[this.spotIdx % this.spots.length];
-      this.spotIdx++;
-      const dist = Math.hypot(sp.x - playerPos.x, sp.z - playerPos.z);
-      if (dist > 14) {
-        this.shadow.position.set(sp.x, sp.y, sp.z);
-        this.shadow.rotation.y = sp.ry;
-        this.shadow.visible = true;
+      // Patrol between waypoints
+      const target = gh.pts[gh.wpIdx % gh.pts.length];
+      const dx = target[0] - gh.group.position.x;
+      const dz = target[1] - gh.group.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.3) {
+        gh.wpIdx = (gh.wpIdx + 1) % gh.pts.length;
+      } else {
+        gh.group.position.x += (dx / d) * gh.speed * dt;
+        gh.group.position.z += (dz / d) * gh.speed * dt;
+        gh.group.rotation.y = Math.atan2(dx, dz);
       }
-    } else {
-      const dx = this.shadow.position.x - playerPos.x;
-      const dz = this.shadow.position.z - playerPos.z;
-      const dist = Math.hypot(dx, dz);
-      const dy = Math.abs(this.shadow.position.y - playerPos.y);
+      // Subtle floating bob & eerie aura pulse
+      gh.group.position.y = gh.y + Math.sin(timeSec * 2.6 + gh.floor) * 0.18;
+      gh.auraMat.emissiveIntensity = 0.65 + Math.sin(timeSec * 4.0 + gh.floor) * 0.25;
+
+      // Check proximity / flashlight recoil
+      const px = gh.group.position.x - playerPos.x;
+      const pz = gh.group.position.z - playerPos.z;
+      const pDist = Math.hypot(px, pz);
+      const pDy = Math.abs(gh.y - playerPos.y);
+      if (pDy < 2.6 && pDist < nearestDist) nearestDist = pDist;
 
       let flashed = false;
-      if (flashlightOn && dist < 18 && dy < 3) {
+      if (flashlightOn && pDist < 12 && pDy < 2.6) {
         const fx = -Math.sin(playerYaw);
         const fz = -Math.cos(playerYaw);
-        const dot = (dx / Math.max(0.01, dist)) * fx + (dz / Math.max(0.01, dist)) * fz;
-        if (dot > 0.78) flashed = true;
+        const dot = (px / Math.max(0.01, pDist)) * fx + (pz / Math.max(0.01, pDist)) * fz;
+        if (dot > 0.84) flashed = true;
       }
+      if (pDy < 2.2 && (pDist < 3.8 || flashed)) {
+        gh.wpIdx = (gh.wpIdx + 2) % gh.pts.length;
+        const next = gh.pts[gh.wpIdx];
+        gh.group.position.x = next[0];
+        gh.group.position.z = next[1];
+      }
+    }
 
-      if ((dist < 7.5 && dy < 2.5) || flashed) {
-        this.shadow.visible = false;
-        this._cooldown = 18;
+    // Subtle proximity heartbeat when a ghost is nearby at night
+    if (isNight && nearestDist < 15) {
+      this._hbTimer -= dt;
+      if (this._hbTimer <= 0) {
+        this._hbTimer = nearestDist < 7 ? 0.55 : 0.9;
+        this.audio?.playHeartbeat();
       }
     }
   }

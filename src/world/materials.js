@@ -539,53 +539,55 @@ export function createTerracottaBumpTexture() {
 }
 
 export function createDadoWallTextures() {
-  // Lower 40% (~1.3m of 4m wall) glossy ceramic tiles + border strip + upper matte plaster
+  // Lower ~1.25m glossy ceramic school dado tiles (cream/sage) + border strip + matte off-white upper plaster
   const c = makeCanvas(256, 256);
   const ctx = c.getContext('2d');
   const rC = makeCanvas(256, 256);
   const rCtx = rC.getContext('2d');
 
-  // Upper matte plaster (top 64%)
-  ctx.fillStyle = '#f1f5f9';
-  ctx.fillRect(0, 0, 256, 164);
+  // Upper matte off-white plaster (top 68%)
+  ctx.fillStyle = '#eef1f5';
+  ctx.fillRect(0, 0, 256, 174);
   rCtx.fillStyle = '#dadada'; // ~0.85 roughness
-  rCtx.fillRect(0, 0, 256, 164);
+  rCtx.fillRect(0, 0, 256, 174);
 
   // Contrasting border strip
-  ctx.fillStyle = '#334155';
-  ctx.fillRect(0, 164, 256, 8);
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(0, 174, 256, 7);
   rCtx.fillStyle = '#666666';
-  rCtx.fillRect(0, 164, 256, 8);
+  rCtx.fillRect(0, 174, 256, 7);
 
-  // Lower glossy ceramic dado tiles (bottom 33%)
+  // Lower glossy ceramic dado tiles (bottom 30%)
   ctx.fillStyle = '#cbd5e1';
-  ctx.fillRect(0, 172, 256, 84);
+  ctx.fillRect(0, 181, 256, 75);
   rCtx.fillStyle = '#2e2e2e'; // ~0.18 glossy roughness
-  rCtx.fillRect(0, 172, 256, 84);
+  rCtx.fillRect(0, 181, 256, 75);
 
-  const tw = 32, th = 21;
-  for (let y = 172; y < 256; y += th) {
+  const tw = 32, th = 25;
+  for (let y = 181; y < 256; y += th) {
     for (let x = 0; x < 256; x += tw) {
-      ctx.fillStyle = '#e2e8f0';
+      ctx.fillStyle = '#dde5e1';
       ctx.fillRect(x + 2, y + 2, tw - 3, th - 3);
     }
   }
 
   const map = new THREE.CanvasTexture(c);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(2, 1);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
   map.colorSpace = THREE.SRGBColorSpace;
 
   const roughnessMap = new THREE.CanvasTexture(rC);
-  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(2, 1);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.ClampToEdgeWrapping;
 
   return { map, roughnessMap };
 }
 
 export function createMaterialLibrary() {
   const breezewayTex = createBreezewayTileTexture();
+  breezewayTex.repeat.set(1, 1); // Scaled per-mesh via world-space UVs!
   const courtyardTex = createCourtyardPavingTexture();
+  courtyardTex.repeat.set(1, 1);
   const terracottaTex = createTerracottaTexture();
   const terracottaBump = createTerracottaBumpTexture();
   const dado = createDadoWallTextures();
@@ -593,16 +595,16 @@ export function createMaterialLibrary() {
   const dropCeilingTex = createDropCeilingTexture();
 
   return {
-    whiteConcrete: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.82 }),
+    whiteConcrete: new THREE.MeshStandardMaterial({ color: 0xe8ecf2, roughness: 0.86 }),
     corridorDado: new THREE.MeshStandardMaterial({
       map: dado.map,
       roughnessMap: dado.roughnessMap,
       bumpMap: dado.roughnessMap,
-      bumpScale: 0.012,
+      bumpScale: 0.01,
       roughness: 1.0,
       metalness: 0.05
     }),
-    whitePillar: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 }),
+    whitePillar: new THREE.MeshStandardMaterial({ color: 0xeef1f5, roughness: 0.72 }),
     terracotta: new THREE.MeshStandardMaterial({
       map: terracottaTex,
       bumpMap: terracottaBump,

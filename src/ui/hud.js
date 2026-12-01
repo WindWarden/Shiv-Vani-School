@@ -230,7 +230,7 @@ export class CampusHUD {
     return { floor, zone, meta };
   }
 
-  update(pos, yaw, firstPerson, nearestInteractable, fps, remotePlayersMap) {
+  update(pos, yaw, firstPerson, nearestInteractable, fps, remotePlayersMap, ghostsList) {
     const loc = this.detectLocation(pos);
     const floorTxt = FLOOR_NAMES[loc.floor];
     const camTxt = firstPerson ? '1st Person (V)' : '3rd Person (V)';
@@ -255,11 +255,11 @@ export class CampusHUD {
     const now = performance.now();
     if (!this.minimapPanel.classList.contains('hidden') && (!this._lastMapDraw || now - this._lastMapDraw > 100)) {
       this._lastMapDraw = now;
-      this.drawMinimap(loc.floor, pos, yaw, remotePlayersMap);
+      this.drawMinimap(loc.floor, pos, yaw, remotePlayersMap, ghostsList);
     }
   }
 
-  drawMinimap(floor, pos, yaw, remotePlayersMap) {
+  drawMinimap(floor, pos, yaw, remotePlayersMap, ghostsList) {
     const ctx = this.mctx;
     const W = this.minimapCanvas.width, H = this.minimapCanvas.height;
     this.minimapTitle.textContent = `CAMPUS MAP — ${FLOOR_NAMES[floor].toUpperCase()}`;
@@ -291,6 +291,24 @@ export class CampusHUD {
         ctx.beginPath();
         ctx.arc(rpos.px, rpos.py, 3.5, 0, Math.PI * 2);
         ctx.fill();
+      }
+    }
+
+    // Highlighted Ghosts on minimap (pulsing red/purple markers)
+    if (ghostsList && ghostsList.length) {
+      const pulse = 0.65 + Math.sin(performance.now() * 0.008) * 0.35;
+      for (const gh of ghostsList) {
+        const gp = toPx(gh.x, gh.z);
+        const sameFloor = gh.floor === floor;
+        ctx.fillStyle = sameFloor ? `rgba(239, 68, 68, ${pulse})` : 'rgba(168, 85, 247, 0.45)';
+        ctx.beginPath();
+        ctx.arc(gp.px, gp.py, sameFloor ? 5.2 : 3.0, 0, Math.PI * 2);
+        ctx.fill();
+        if (sameFloor) {
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
       }
     }
 

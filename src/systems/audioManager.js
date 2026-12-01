@@ -129,12 +129,55 @@ export class AudioManager {
   }
 
   playDoorSound(isGate = false) {
-    if (isGate) {
-      this._beep(140, 'sawtooth', 0.28, 0.15, 0.26, true);
-    } else {
-      this._beep(210, 'triangle', 0.16, 0.18, 0.14, true);
-      setTimeout(() => this._beep(420, 'square', 0.05, 0.08, 0.04, true), 90);
-    }
+    try {
+      const ctx = this._getCtx();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+
+      if (isGate) {
+        // Heavy metallic sliding sound for Main Gate & Inner Steel Gate
+        this._beep(130, 'sawtooth', 0.32, 0.16, 0.28, true);
+        this._beep(260, 'triangle', 0.24, 0.1, 0.22, true);
+        return;
+      }
+
+      // Realistic wooden door creak (filtered sawtooth pitch-sweep) + soft latch click
+      const osc = ctx.createOscillator();
+      const bp = ctx.createBiquadFilter();
+      const vol = ctx.createGain();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(185, t);
+      osc.frequency.linearRampToValueAtTime(295, t + 0.14);
+      osc.frequency.linearRampToValueAtTime(220, t + 0.34);
+
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(420, t);
+      bp.Q.value = 5.5;
+
+      vol.gain.setValueAtTime(0.01, t);
+      vol.gain.linearRampToValueAtTime(0.18, t + 0.06);
+      vol.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+
+      osc.connect(bp);
+      bp.connect(vol);
+      this._routeNode(vol, true);
+      osc.start(t);
+      osc.stop(t + 0.38);
+
+      // Soft latch click (short noise burst)
+      const len = Math.floor(ctx.sampleRate * 0.04);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const lVol = ctx.createGain();
+      lVol.gain.value = 0.14;
+      src.connect(lVol);
+      this._routeNode(lVol, true);
+      src.start(t + 0.3);
+    } catch {}
   }
 
   playSwitchClick() {
@@ -170,6 +213,11 @@ export class AudioManager {
 
   playBallBounce() {
     this._beep(115, 'sine', 0.11, 0.2, 0.09, false);
+  }
+
+  playHeartbeat() {
+    this._beep(58, 'sine', 0.12, 0.26, 0.1, false);
+    setTimeout(() => this._beep(48, 'sine', 0.14, 0.2, 0.12, false), 150);
   }
 
   playGuitar(noteIdx = 0) {

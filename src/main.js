@@ -61,9 +61,9 @@ scene.fog = new THREE.FogExp2(0xbae6fd, 0.0042);
 
 const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 220);
 
-const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x64748b, 0.85);
+const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x64748b, 0.68);
 scene.add(hemiLight);
-const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.45);
+const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.25);
 sunLight.position.set(34, 52, 28);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(1024, 1024);
@@ -71,15 +71,16 @@ sunLight.shadow.camera.left = -45; sunLight.shadow.camera.right = 45;
 sunLight.shadow.camera.top = 45; sunLight.shadow.camera.bottom = -45;
 sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 140;
 sunLight.shadow.bias = -0.0005;
+sunLight.shadow.normalBias = 0.04;
 scene.add(sunLight);
 const interiorAmbient = addInteriorLights(scene);
 
 // ==================== DAY / NIGHT CYCLE & HORROR ====================
-const dayNight = new DayNightCycle(scene, sunLight, hemiLight, interiorAmbient);
-const nightHorror = new NightHorrorSystem(scene);
+const dayNight = new DayNightCycle(scene, sunLight, hemiLight, interiorAmbient, renderer);
 const matLib = createMaterialLibrary();
 const physics = new PhysicsWorld();
 const audio = new AudioManager();
+const nightHorror = new NightHorrorSystem(scene, audio);
 
 let hud;
 const onInteractModal = (info) => hud?.showModal(info);
@@ -102,7 +103,7 @@ buildTeacherNPCs(scene, physics, onInteractModal);
 const student = createStudentCharacter('aravali', 'boy');
 scene.add(student.mesh);
 
-const flashlight = new THREE.SpotLight(0xfffbeb, 0, 24, Math.PI / 5, 0.45, 1.5);
+const flashlight = new THREE.SpotLight(0xfffbeb, 0, 34, Math.PI / 5, 0.4, 1.2);
 const flashTarget = new THREE.Object3D();
 scene.add(flashlight, flashTarget);
 flashlight.target = flashTarget;
@@ -110,7 +111,7 @@ let flashlightOn = false;
 
 const toggleFlashlight = () => {
   flashlightOn = !flashlightOn;
-  flashlight.intensity = flashlightOn ? 3.4 : 0;
+  flashlight.intensity = flashlightOn ? 4.5 : 0;
   audio.playSwitchClick();
   return flashlightOn;
 };
@@ -472,7 +473,7 @@ function animate(now) {
   nearestInteractable = seatedSeat ? null : physics.findNearestInteractable(controller.position);
   touchControls.highlightInteract(!!nearestInteractable);
 
-  hud.update(controller.position, controller.yaw, controller.firstPerson, nearestInteractable, currentFps, remoteP.players);
+  hud.update(controller.position, controller.yaw, controller.firstPerson, nearestInteractable, currentFps, remoteP.players, nightHorror.getActiveGhosts());
   phone.updateCameraFeed(now, controller.position, controller.yaw, controller.pitch, student.mesh);
 
   renderer.render(scene, camera);
