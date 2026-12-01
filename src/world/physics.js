@@ -124,16 +124,20 @@ export class PhysicsWorld {
 
   findNearestInteractable(pos) {
     let best = null;
-    let bestDist = Infinity;
+    let bestScore = Infinity;
     for (const item of this.interactables) {
       const dy = Math.abs(item.y - pos.y);
       if (dy > 2.2) continue;
       const dx = item.x - pos.x;
       const dz = item.z - pos.z;
       const d = Math.hypot(dx, dz);
-      if (d <= item.radius && d < bestDist) {
-        bestDist = d;
-        best = item;
+      if (d <= item.radius) {
+        // Doors, light switches, NPCs & sports take priority over nearby seats
+        const score = d + (item.isSeat ? 1.4 : 0);
+        if (score < bestScore) {
+          bestScore = score;
+          best = item;
+        }
       }
     }
     return best;

@@ -172,6 +172,8 @@ html, body, #app { width: 100vw; height: 100dvh; overflow: hidden; background: #
 .action-btn.secondary { background: #334155; }
 
 .hidden { display: none !important; }
+#jumpscare-flash { position: fixed; inset: 0; background: radial-gradient(circle, rgba(220,38,38,0.18), rgba(0,0,0,0.72)); pointer-events: none; z-index: 45; animation: jFlash 0.12s infinite alternate; }
+@keyframes jFlash { from { opacity: 0.75; } to { opacity: 1; } }
 
 @media (max-width: 720px) {
   #hud-controls { display: none; }

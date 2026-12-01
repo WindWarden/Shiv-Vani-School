@@ -220,6 +220,29 @@ export class AudioManager {
     setTimeout(() => this._beep(48, 'sine', 0.14, 0.2, 0.12, false), 150);
   }
 
+  playJumpscare() {
+    try {
+      const ctx = this._getCtx();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      // Sudden dissonant horror stinger + low boom
+      for (const freq of [190, 203, 540, 810]) {
+        const osc = ctx.createOscillator();
+        const vol = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, t);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.68, t + 0.55);
+        vol.gain.setValueAtTime(0.24, t);
+        vol.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+        osc.connect(vol);
+        this._routeNode(vol, true);
+        osc.start(t);
+        osc.stop(t + 0.62);
+      }
+      this._beep(52, 'sine', 0.45, 0.55, 0.4, false);
+    } catch {}
+  }
+
   playGuitar(noteIdx = 0) {
     const freqs = [82.4, 110, 146.8, 196, 246.9, 329.6];
     this._beep(freqs[noteIdx % freqs.length], 'sawtooth', 0.6, 0.28, 0.55, true);

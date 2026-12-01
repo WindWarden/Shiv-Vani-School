@@ -1,29 +1,23 @@
 import * as THREE from 'three';
 
-function createGhostMesh(auraColor = 0x38bdf8, eyeColor = 0xef4444) {
+function createBlackGhostMesh() {
   const g = new THREE.Group();
-  const auraMat = new THREE.MeshStandardMaterial({
-    color: auraColor,
-    emissive: auraColor,
-    emissiveIntensity: 0.85,
-    transparent: true,
-    opacity: 0.52,
-    roughness: 0.3
-  });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.85, 6, 12), auraMat);
-  body.position.y = 0.85;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), auraMat);
-  head.position.y = 1.56;
+  const blackMat = new THREE.MeshBasicMaterial({ color: 0x030305, transparent: true, opacity: 0.94 });
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.92, 6, 12), blackMat);
+  body.position.y = 0.88;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), blackMat);
+  head.position.y = 1.62;
 
-  const eyeMat = new THREE.MeshBasicMaterial({ color: eyeColor });
+  // Faint eerie glowing eyes
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
   for (const ex of [-0.065, 0.065]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), eyeMat);
-    eye.position.set(ex, 1.59, 0.17);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), eyeMat);
+    eye.position.set(ex, 1.65, 0.17);
     g.add(eye);
   }
   g.add(body, head);
   g.visible = false;
-  return { group: g, auraMat };
+  return g;
 }
 
 export class NightHorrorSystem {
@@ -32,6 +26,8 @@ export class NightHorrorSystem {
     this.flickerTubes = [];
     this.exitSigns = [];
     this._hbTimer = 0;
+    this._jumpscareCooldown = 18;
+    this._jumpscareTimer = 0;
 
     // 1. 3 Flickering Corridor Tube Lights
     const tubeGeo = new THREE.BoxGeometry(1.3, 0.07, 0.14);
@@ -60,43 +56,29 @@ export class NightHorrorSystem {
       }
     }
 
-    // 3. 3 Roaming Glowing School Ghosts (Corridors, Staircases, Auditorium)
-    const routes = [
-      {
-        floor: 1,
-        y: 4.2,
-        aura: 0x38bdf8,
-        eye: 0xef4444,
-        pts: [[-15.5, -13.5], [15.5, -13.5], [15.5, 10.0], [-15.5, 10.0]]
-      },
-      {
-        floor: 2,
-        y: 8.4,
-        aura: 0xa855f7,
-        eye: 0xfef08a,
-        pts: [[24.5, -14.0], [24.5, 12.0], [-24.5, 12.0], [-24.5, -14.0]]
-      },
-      {
-        floor: 3,
-        y: 12.6,
-        aura: 0x22d3ee,
-        eye: 0xef4444,
-        pts: [[-10.0, 20.5], [10.0, 20.5], [15.5, 13.5], [-15.5, -13.5]]
-      }
-    ];
+    // 3. Single Black Shadow Ghost that lurks at night and occasionally gives a Jumpscare
+    this.ghostMesh = createBlackGhostMesh();
+    scene.add(this.ghostMesh);
 
-    this.ghosts = routes.map((r) => {
-      const { group, auraMat } = createGhostMesh(r.aura, r.eye);
-      group.position.set(r.pts[0][0], r.y, r.pts[0][1]);
-      scene.add(group);
-      return { ...r, group, auraMat, wpIdx: 1, speed: 2.1, active: false };
-    });
+    this.waypoints = [
+      { x: -15.5, y: 4.2, z: -13.5, floor: 1 },
+      { x: 15.5, y: 4.2, z: -13.5, floor: 1 },
+      { x: 24.5, y: 8.4, z: 0.0, floor: 2 },
+      { x: -24.5, y: 8.4, z: 0.0, floor: 2 },
+      { x: 0.0, y: 12.6, z: -13.5, floor: 3 },
+      { x: 0.0, y: 12.6, z: 20.5, floor: 3 },
+      { x: -7.5, y: 0.0, z: 20.5, floor: 0 }
+    ];
+    this.wpIdx = 0;
+    this.ghostActive = false;
+    this.ghostPos = new THREE.Vector3(-15.5, 4.2, -13.5);
+    this.flashOverlay = document.getElementById('jumpscare-flash');
   }
 
   getActiveGhosts() {
-    return this.ghosts
-      .filter((g) => g.active)
-      .map((g) => ({ x: g.group.position.x, y: g.y, z: g.group.position.z, floor: g.floor }));
+    if (!this.ghostActive) return [];
+    const floor = Math.max(0, Math.min(3, Math.floor((this.ghostPos.y + 0.5) / 4.2)));
+    return [{ x: this.ghostPos.x, y: this.ghostPos.y, z: this.ghostPos.z, floor }];
   }
 
   update(dt, timeSec, nightFactor, playerPos, playerYaw, flashlightOn) {
@@ -115,56 +97,84 @@ export class NightHorrorSystem {
       em.emissiveIntensity = isNight ? 0.65 * nightFactor : 0.02;
     }
 
-    let nearestDist = Infinity;
-    for (const gh of this.ghosts) {
-      gh.active = isNight;
-      gh.group.visible = isNight;
-      if (!isNight) continue;
+    this.ghostActive = isNight;
+    this.ghostMesh.visible = isNight;
+    if (!isNight) {
+      this.flashOverlay?.classList.add('hidden');
+      return;
+    }
 
-      // Patrol between waypoints
-      const target = gh.pts[gh.wpIdx % gh.pts.length];
-      const dx = target[0] - gh.group.position.x;
-      const dz = target[1] - gh.group.position.z;
-      const d = Math.hypot(dx, dz);
-      if (d < 0.3) {
-        gh.wpIdx = (gh.wpIdx + 1) % gh.pts.length;
-      } else {
-        gh.group.position.x += (dx / d) * gh.speed * dt;
-        gh.group.position.z += (dz / d) * gh.speed * dt;
-        gh.group.rotation.y = Math.atan2(dx, dz);
+    // Active Jumpscare flash right in front of player for 0.65s
+    if (this._jumpscareTimer > 0) {
+      this._jumpscareTimer -= dt;
+      this.ghostMesh.position.set(
+        playerPos.x - Math.sin(playerYaw) * 1.35,
+        playerPos.y + Math.sin(timeSec * 45) * 0.06,
+        playerPos.z - Math.cos(playerYaw) * 1.35
+      );
+      this.ghostMesh.rotation.y = playerYaw;
+      if (this._jumpscareTimer <= 0) {
+        this.flashOverlay?.classList.add('hidden');
+        this.wpIdx = (this.wpIdx + 3) % this.waypoints.length;
+        const next = this.waypoints[this.wpIdx];
+        this.ghostPos.set(next.x, next.y, next.z);
       }
-      // Subtle floating bob & eerie aura pulse
-      gh.group.position.y = gh.y + Math.sin(timeSec * 2.6 + gh.floor) * 0.18;
-      gh.auraMat.emissiveIntensity = 0.65 + Math.sin(timeSec * 4.0 + gh.floor) * 0.25;
+      return;
+    }
 
-      // Check proximity / flashlight recoil
-      const px = gh.group.position.x - playerPos.x;
-      const pz = gh.group.position.z - playerPos.z;
-      const pDist = Math.hypot(px, pz);
-      const pDy = Math.abs(gh.y - playerPos.y);
-      if (pDy < 2.6 && pDist < nearestDist) nearestDist = pDist;
+    // Patrol between dark corridor waypoints
+    const target = this.waypoints[this.wpIdx % this.waypoints.length];
+    const dx = target.x - this.ghostPos.x;
+    const dy = target.y - this.ghostPos.y;
+    const dz = target.z - this.ghostPos.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist < 0.4) {
+      this.wpIdx = (this.wpIdx + 1) % this.waypoints.length;
+    } else {
+      const spd = 2.2 * dt;
+      this.ghostPos.x += (dx / dist) * spd;
+      this.ghostPos.y += (dy / dist) * spd;
+      this.ghostPos.z += (dz / dist) * spd;
+      this.ghostMesh.rotation.y = Math.atan2(dx, dz);
+    }
 
-      let flashed = false;
-      if (flashlightOn && pDist < 12 && pDy < 2.6) {
-        const fx = -Math.sin(playerYaw);
-        const fz = -Math.cos(playerYaw);
-        const dot = (px / Math.max(0.01, pDist)) * fx + (pz / Math.max(0.01, pDist)) * fz;
-        if (dot > 0.84) flashed = true;
-      }
-      if (pDy < 2.2 && (pDist < 3.8 || flashed)) {
-        gh.wpIdx = (gh.wpIdx + 2) % gh.pts.length;
-        const next = gh.pts[gh.wpIdx];
-        gh.group.position.x = next[0];
-        gh.group.position.z = next[1];
+    this.ghostMesh.position.set(
+      this.ghostPos.x,
+      this.ghostPos.y + Math.sin(timeSec * 2.5) * 0.14,
+      this.ghostPos.z
+    );
+
+    // Occasional Jumpscare (every 24–38s at night)
+    this._jumpscareCooldown -= dt;
+    if (this._jumpscareCooldown <= 0) {
+      this._jumpscareCooldown = 24 + Math.random() * 14;
+      this._jumpscareTimer = 0.65;
+      this.audio?.playJumpscare();
+      this.flashOverlay?.classList.remove('hidden');
+      return;
+    }
+
+    // Proximity heartbeat if black ghost is nearby on same floor
+    const pDist = Math.hypot(this.ghostPos.x - playerPos.x, this.ghostPos.z - playerPos.z);
+    const pDy = Math.abs(this.ghostPos.y - playerPos.y);
+    if (pDy < 2.6 && pDist < 15) {
+      this._hbTimer -= dt;
+      if (this._hbTimer <= 0) {
+        this._hbTimer = pDist < 7 ? 0.55 : 0.9;
+        this.audio?.playHeartbeat();
       }
     }
 
-    // Subtle proximity heartbeat when a ghost is nearby at night
-    if (isNight && nearestDist < 15) {
-      this._hbTimer -= dt;
-      if (this._hbTimer <= 0) {
-        this._hbTimer = nearestDist < 7 ? 0.55 : 0.9;
-        this.audio?.playHeartbeat();
+    // Recoil if player shines flashlight directly on it from close range
+    if (flashlightOn && pDist < 10 && pDy < 2.5) {
+      const fx = -Math.sin(playerYaw);
+      const fz = -Math.cos(playerYaw);
+      const dot = ((this.ghostPos.x - playerPos.x) / Math.max(0.01, pDist)) * fx +
+                  ((this.ghostPos.z - playerPos.z) / Math.max(0.01, pDist)) * fz;
+      if (dot > 0.85) {
+        this.wpIdx = (this.wpIdx + 2) % this.waypoints.length;
+        const next = this.waypoints[this.wpIdx];
+        this.ghostPos.set(next.x, next.y, next.z);
       }
     }
   }

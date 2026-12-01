@@ -478,10 +478,10 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
         const doorState = { open: startOpen };
         physics.addInteractable({
           id: `DOOR-${room.id}`,
-          x: doorPos.x + (s.ax === 'z' ? s.outward * 0.9 : 0),
+          x: doorPos.x,
           y: fy,
-          z: doorPos.z + (s.ax === 'x' ? s.outward * 0.9 : 0),
-          radius: 1.9,
+          z: doorPos.z,
+          radius: 2.0,
           label: `${room.code} ${room.name} — Open / Close Door`,
           room,
           onInteract: () => {

@@ -114,24 +114,24 @@ export class DayNightCycle {
     // Stars twinkle
     this.starMat.opacity = Math.max(0, (this.nightFactor - 0.25) / 0.75) * (0.8 + Math.sin(nowMs * 0.003) * 0.2);
 
-    // True Pitch-Black Night (2% IBL environment + 1-2% ambient/hemi/moonlight)
+    // Natural balanced Day brightness -> True Pitch-Black Night (2% IBL + 1-2% lights)
     if (sinP >= -0.05) {
       this.sunLight.position.set(cosP * 55, Math.max(12, sinP * 60), 28);
       this.sunLight.color.setHex(0xfffbeb).lerp(new THREE.Color(0xfdba74), sunsetFactor * 0.6);
-      this.sunLight.intensity = THREE.MathUtils.lerp(1.25, 0.25, sunsetFactor);
+      this.sunLight.intensity = THREE.MathUtils.lerp(0.95, 0.22, sunsetFactor);
     } else {
       this.sunLight.position.set(-cosP * 45, Math.max(18, -sinP * 55), -25);
       this.sunLight.color.setHex(0x475569);
       this.sunLight.intensity = 0.02;
     }
 
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(1.0, 0.02, this.nightFactor);
-    this.hemiLight.intensity = THREE.MathUtils.lerp(0.68, 0.015, this.nightFactor);
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.45, 0.02, this.nightFactor);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(0.45, 0.015, this.nightFactor);
     if (this.ambientLight) {
-      this.ambientLight.intensity = THREE.MathUtils.lerp(0.22, 0.01, this.nightFactor);
+      this.ambientLight.intensity = THREE.MathUtils.lerp(0.12, 0.01, this.nightFactor);
     }
     if (this.renderer) {
-      this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.05, 0.85, this.nightFactor);
+      this.renderer.toneMappingExposure = THREE.MathUtils.lerp(0.92, 0.82, this.nightFactor);
     }
     if (this.scene.fog && typeof this.scene.fog.density === 'number') {
       this.scene.fog.density = THREE.MathUtils.lerp(0.004, 0.022, this.nightFactor);
