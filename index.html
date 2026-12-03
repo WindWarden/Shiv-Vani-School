@@ -2,6 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>Shiv Vani Model Sr. Sec. School — 3D Multiplayer Campus</title>
     <link rel="stylesheet" href="/src/style.css" />
@@ -155,8 +158,23 @@
                 <button id="app-map" class="phone-app"><span class="app-ico">🗺️</span><span>Map</span></button>
                 <button id="app-dir" class="phone-app"><span class="app-ico">🏫</span><span>Directory</span></button>
                 <button id="app-chat" class="phone-app"><span class="app-ico">💬</span><span>Chat</span></button>
+                <button id="app-contacts" class="phone-app"><span class="app-ico">📞</span><span>Contacts</span></button>
                 <button id="app-flash" class="phone-app"><span class="app-ico">🔦</span><span>Torch (F)</span></button>
                 <button id="app-gfx" class="phone-app"><span class="app-ico">⚙️</span><span>Graphics</span></button>
+              </div>
+            </div>
+            <!-- Contacts App (Bisleri HQ) -->
+            <div id="phone-contacts" class="phone-view hidden">
+              <div class="gfx-title">Contacts</div>
+              <div class="contact-card">
+                <div>
+                  <div style="font-weight:700;font-size:13px;">Bisleri HQ</div>
+                  <div style="font-size:10px;color:#94a3b8;">20L Water Delivery • Vikas</div>
+                </div>
+                <button id="btn-call-bisleri" class="action-btn" style="background:#16a34a;">Call</button>
+              </div>
+              <div id="bisleri-call-status" class="hidden" style="margin-top:12px;padding:10px;border-radius:8px;background:rgba(22,163,74,0.22);border:1px solid #22c55e;font-size:12px;text-align:center;">
+                Calling Bisleri HQ... Vikas dispatched!
               </div>
             </div>
             <!-- Live Camera App -->
@@ -173,9 +191,9 @@
             <!-- Graphics Settings App -->
             <div id="phone-graphics" class="phone-view hidden">
               <div class="gfx-title">Graphics Quality</div>
-              <button class="gfx-btn" data-quality="low">Low (Mobile Battery / 1.0x)</button>
-              <button class="gfx-btn active" data-quality="medium">Medium (Balanced / 1.25x)</button>
-              <button class="gfx-btn" data-quality="high">High (Crisp / 1.5x)</button>
+              <button class="gfx-btn" data-quality="low">Low (Battery / 1.0x)</button>
+              <button class="gfx-btn" data-quality="medium">Medium (Balanced / 1.25x)</button>
+              <button class="gfx-btn active" data-quality="high">High (Default / 1.5x–2x)</button>
             </div>
           </div>
           <button id="phone-home-btn" class="phone-home-bar" title="Home"></button>
@@ -248,6 +266,66 @@
             <div class="vb-team-col">
               <h3 style="color:#3b82f6;">Team B (Blue — East)</h3>
               <div id="vb-team-b"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ======= SHIVVANI OS SMARTBOARD MODAL ======= -->
+      <div id="smartboard-modal" class="modal hidden">
+        <div class="modal-card directory-card">
+          <div class="modal-header">
+            <div>
+              <div class="modal-tag">TATA CLASSEDGE • SHIVVANI OS</div>
+              <h2 id="sb-room-title">ShivVani OS</h2>
+            </div>
+            <button id="sb-close" class="btn-close">✕</button>
+          </div>
+          <div class="dir-tabs">
+            <button id="sb-tab-meeting" class="dir-tab active">📹 Meeting App</button>
+            <button id="sb-tab-study" class="dir-tab">📚 Study Material</button>
+          </div>
+          <div id="sb-view-meeting">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+              <label for="sb-remote-select" style="font-size:12px;">Call Classroom:</label>
+              <select id="sb-remote-select" style="flex:1;background:#1e293b;color:#fff;border:1px solid rgba(255,255,255,0.2);border-radius:6px;padding:5px;"></select>
+            </div>
+            <div style="position:relative;background:#020617;border-radius:10px;overflow:hidden;border:1px solid rgba(255,255,255,0.15);">
+              <canvas id="sb-remote-canvas" width="320" height="192" style="width:100%;max-height:280px;object-fit:contain;display:block;"></canvas>
+              <canvas id="sb-pip-canvas" width="110" height="66" style="position:absolute;right:10px;bottom:10px;border:2px solid #38bdf8;border-radius:6px;background:#0f172a;"></canvas>
+            </div>
+          </div>
+          <div id="sb-view-study" class="hidden modal-body">
+            <div id="sb-study-notes"></div>
+            <div id="sb-study-quiz" style="margin-top:12px;padding:10px;background:#1e293b;border-radius:8px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ======= RECEPTION COMPUTER MODAL (LOGS + CCTV) ======= -->
+      <div id="reception-pc-modal" class="modal hidden">
+        <div class="modal-card directory-card">
+          <div class="modal-header">
+            <div>
+              <div class="modal-tag">ADMINISTRATION DESKTOP • RECEPTION</div>
+              <h2>Shiv Vani Security &amp; Logs PC</h2>
+            </div>
+            <button id="pc-close" class="btn-close">✕</button>
+          </div>
+          <div class="dir-tabs">
+            <button id="pc-tab-logs" class="dir-tab active">📋 School Logs</button>
+            <button id="pc-tab-cctv" class="dir-tab">🎥 CCTV Cameras</button>
+          </div>
+          <div id="pc-view-logs" class="modal-body">
+            <div id="pc-logs-list" style="max-height:280px;overflow-y:auto;"></div>
+          </div>
+          <div id="pc-view-cctv" class="hidden">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+              <label for="pc-cctv-select" style="font-size:12px;">Camera Feed:</label>
+              <select id="pc-cctv-select" style="flex:1;background:#1e293b;color:#fff;border:1px solid rgba(255,255,255,0.2);border-radius:6px;padding:5px;"></select>
+            </div>
+            <div style="background:#020617;border-radius:10px;overflow:hidden;border:1px solid rgba(255,255,255,0.15);">
+              <canvas id="pc-cctv-canvas" width="320" height="200" style="width:100%;max-height:280px;object-fit:contain;display:block;"></canvas>
             </div>
           </div>
         </div>

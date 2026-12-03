@@ -12,8 +12,10 @@ const PORT = Number(process.env.PORT) || 3001;
 const IS_PROD = process.env.NODE_ENV === 'production' || process.argv.includes('--prod');
 const distDir = path.join(__dirname, 'dist');
 const indexHtmlPath = path.join(distDir, 'index.html');
+const buildIdPath = path.join(distDir, 'build-id.txt');
 const SERVER_BUILD_ID = (() => {
   try {
+    if (fs.existsSync(buildIdPath)) return fs.readFileSync(buildIdPath, 'utf8').trim();
     if (fs.existsSync(indexHtmlPath)) return String(Math.floor(fs.statSync(indexHtmlPath).mtimeMs));
   } catch {}
   return String(Date.now());
@@ -21,6 +23,7 @@ const SERVER_BUILD_ID = (() => {
 const CYCLE_EPOCH_MS = Date.now();
 
 const app = express();
+app.set('etag', false);
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: '*', methods: ['GET', 'POST'] },
@@ -33,10 +36,12 @@ const io = new Server(server, {
 
 const MAX_PAST_VISITORS = 80;
 const MAX_CHAT_HISTORY = 40;
+const MAX_SCHOOL_LOGS = 60;
 
 const worldState = {
   players: new Map(), // socketId -> player state
   pastVisitors: [],   // capped at MAX_PAST_VISITORS { name, house, joinedAt }
+  schoolLogs: [],     // capped at MAX_SCHOOL_LOGS
   chatHistory: [],    // capped at MAX_CHAT_HISTORY
   doors: {},
   roomLights: {}, // roomId -> boolean (true = ON)
@@ -61,6 +66,14 @@ const worldState = {
     teamB: [null, null, null, null, null]
   }
 };
+
+function addSchoolLog(text) {
+  const time = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const entry = { time, text };
+  worldState.schoolLogs.unshift(entry);
+  if (worldState.schoolLogs.length > MAX_SCHOOL_LOGS) worldState.schoolLogs.length = MAX_SCHOOL_LOGS;
+  io.emit('school:log', entry);
+}
 
 function recordVisitor(name, house) {
   worldState.pastVisitors.unshift({
@@ -94,26 +107,36 @@ app.get('/health', (_req, res) => {
   });
 });
 
+function setNoCacheHeaders(res) {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Surrogate-Control', 'no-store');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+}
+
+app.get('/api/version', (_req, res) => {
+  setNoCacheHeaders(res);
+  res.json({ buildId: SERVER_BUILD_ID });
+});
+
 if (IS_PROD && fs.existsSync(distDir)) {
   // Long-term immutable caching ONLY for hashed Vite /assets/*
   app.use('/assets', express.static(path.join(distDir, 'assets'), { maxAge: '1y', immutable: true }));
-  // Static non-HTML files (if any)
+  // Static non-HTML files (disable ETag/Last-Modified & force no-store on HTML)
   app.use(express.static(distDir, {
     index: false,
+    etag: false,
+    lastModified: false,
     setHeaders: (res, filePath) => {
-      if (filePath.endsWith('.html')) {
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-        res.setHeader('Pragma', 'no-cache');
-        res.setHeader('Expires', '0');
+      if (filePath.endsWith('.html') || filePath.endsWith('build-id.txt')) {
+        setNoCacheHeaders(res);
       }
     }
   }));
   // Strict no-cache for index.html / all fallback routes
   app.get('*', (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
-    res.sendFile(indexHtmlPath);
+    setNoCacheHeaders(res);
+    res.sendFile(indexHtmlPath, { etag: false, lastModified: false });
   });
 }
 
@@ -148,6 +171,7 @@ io.on('connection', (socket) => {
 
     worldState.players.set(socket.id, player);
     recordVisitor(cleanName, house);
+    addSchoolLog(`${cleanName} (${house}) entered school`);
 
     socket.emit('world:init', {
       selfId: socket.id,
@@ -156,6 +180,7 @@ io.on('connection', (socket) => {
       serverNowMs: Date.now(),
       players: Array.from(worldState.players.values()),
       visitors: getVisitorPayload(),
+      schoolLogs: worldState.schoolLogs,
       chatHistory: worldState.chatHistory,
       doors: worldState.doors,
       roomLights: worldState.roomLights,
@@ -182,13 +207,19 @@ io.on('connection', (socket) => {
     p.yaw = Math.round((Number(data.yaw) || 0) * 100) / 100;
     p.anim = String(data.anim || 'idle').slice(0, 12);
     p.heldItem = String(data.heldItem || 'none').slice(0, 16);
+    p.phoneOpen = Boolean(data.phoneOpen);
+    p.flashlightOn = Boolean(data.flashlightOn);
     const prevZone = p.zone;
     p.zone = data.zone === 'underground' ? 'underground' : 'school';
-    if (p.zone !== prevZone) io.emit('visitors:updated', getVisitorPayload());
+    if (p.zone !== prevZone) {
+      io.emit('visitors:updated', getVisitorPayload());
+      if (p.zone === 'underground') addSchoolLog(`${p.name} entered the Secret Basement Vent`);
+    }
     dirtyPlayers.set(socket.id, {
       id: socket.id,
       x: p.x, y: p.y, z: p.z, yaw: p.yaw,
-      anim: p.anim, seatId: p.seatId, heldItem: p.heldItem, zone: p.zone
+      anim: p.anim, seatId: p.seatId, heldItem: p.heldItem, zone: p.zone,
+      phoneOpen: p.phoneOpen, flashlightOn: p.flashlightOn
     });
   });
 
@@ -202,6 +233,13 @@ io.on('connection', (socket) => {
     if (!roomId) return;
     worldState.roomLights[roomId] = Boolean(on);
     io.emit('light:updated', { roomId, on: worldState.roomLights[roomId] });
+    addSchoolLog(`Room ${roomId} light turned ${on ? 'ON' : 'OFF'}`);
+  });
+
+  socket.on('bisleri:order', () => {
+    const p = worldState.players.get(socket.id);
+    addSchoolLog(`${p?.name || 'Someone'} ordered Bisleri 20L Delivery (Vikas dispatched!)`);
+    io.emit('bisleri:dispatched', { by: p?.name || 'Student' });
   });
 
   socket.on('seat:claim', ({ seatId }) => {
@@ -353,6 +391,7 @@ io.on('connection', (socket) => {
       worldState.players.delete(socket.id);
       io.emit('player:left', { id: socket.id });
       io.emit('visitors:updated', getVisitorPayload());
+      addSchoolLog(`${p.name} left the campus`);
       io.emit('chat:message', { system: true, text: `${p.name} left the campus`, house: p.house });
     }
   });

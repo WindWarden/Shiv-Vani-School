@@ -10,7 +10,7 @@ function addBox(parent, w, h, d, x, y, z, mat, castShadow = false, receiveShadow
   return m;
 }
 
-export function buildRoomInteriors(scene, matLib, physics, onInteract, onLightToggle, onEnterVent) {
+export function buildRoomInteriors(scene, matLib, physics, onInteract, onLightToggle, onEnterVent, onOpenSmartboard, onOpenReceptionPC) {
   const group = new THREE.Group();
   group.name = 'RoomInteriors';
 
@@ -134,21 +134,19 @@ export function buildRoomInteriors(scene, matLib, physics, onInteract, onLightTo
       sb.rotation.y = fd.rotY;
       group.add(sb);
 
-      // Interactive Smart Classroom Trigger
+      // Interactive Smart Classroom Trigger (opens ShivVani OS)
       physics.addInteractable({
         id: `SMART-${room.id}`,
         x: cx,
         y: fy,
         z: cz,
         radius: 2.8,
-        label: `Tata ClassEdge SmartBoard (${room.name})`,
+        label: `Open ShivVani OS (${room.name})`,
         room,
-        onInteract: () =>
-          onInteract({
-            tag: `TATA CLASSEDGE SMART CLASSROOM • ${room.code}`,
-            title: room.name,
-            body: `<p>${room.description}</p><ul><li><b>Wing:</b> ${room.wing} (Floor ${room.floor === 0 ? 'Ground' : room.floor})</li><li><b>Area:</b> ~${Math.round(rw * rd)} sq. m</li><li><b>Equipment:</b> Tata ClassEdge Interactive Board, Split AC, 2 Ceiling Fans, Teacher Podium, 24 Student Seats, CCTV.</li></ul>`
-          })
+        onInteract: () => {
+          if (onOpenSmartboard) onOpenSmartboard(room);
+          else onInteract({ tag: `TATA CLASSEDGE • ${room.code}`, title: room.name, body: `<p>${room.description}</p>` });
+        }
       });
 
       // Teacher Podium near front
@@ -542,14 +540,19 @@ export function buildRoomInteriors(scene, matLib, physics, onInteract, onLightTo
         y: fy,
         z: cz,
         radius: 2.6,
-        label: `${room.name}`,
+        label: room.id === 'ADMIN-RECEPTION' ? 'Open Reception Computer (Logs & CCTV)' : `${room.name}`,
         room,
-        onInteract: () =>
-          onInteract({
-            tag: 'ADMINISTRATION ZONE',
-            title: room.name,
-            body: `<p>${room.description}</p>`
-          })
+        onInteract: () => {
+          if (room.id === 'ADMIN-RECEPTION' && onOpenReceptionPC) {
+            onOpenReceptionPC();
+          } else {
+            onInteract({
+              tag: 'ADMINISTRATION ZONE',
+              title: room.name,
+              body: `<p>${room.description}</p>`
+            });
+          }
+        }
       });
 
       // Secret Ventilation Grate low on wall behind Ground Floor Reception Desk

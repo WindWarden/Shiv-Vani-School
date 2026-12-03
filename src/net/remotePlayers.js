@@ -60,7 +60,9 @@ export class RemotePlayers {
       current: { x: p.x || 0, y: p.y || 0, z: p.z || 0, yaw: p.yaw || 0 },
       anim: p.anim || 'idle',
       seatId: p.seatId || null,
-      zone: p.zone || 'school'
+      zone: p.zone || 'school',
+      phoneOpen: Boolean(p.phoneOpen),
+      flashlightOn: Boolean(p.flashlightOn)
     });
   }
 
@@ -74,6 +76,9 @@ export class RemotePlayers {
     entry.anim = data.anim || 'idle';
     entry.seatId = data.seatId || null;
     if (data.zone) entry.zone = data.zone;
+    entry.phoneOpen = Boolean(data.phoneOpen);
+    entry.flashlightOn = Boolean(data.flashlightOn);
+    entry.char.setGearState(entry.phoneOpen, entry.flashlightOn);
   }
 
   showBubble(playerId, text) {

@@ -20,19 +20,49 @@ import { StageVisitorBoard } from './systems/stageBoard.js';
 import { AudioManager } from './systems/audioManager.js';
 import { TouchControls } from './controls/touchControls.js';
 import { InGamePhone } from './ui/phoneApp.js';
+import { SmartboardOS } from './ui/smartboardOs.js';
+import { ReceptionPC } from './ui/receptionPc.js';
+import { BisleriDeliverySystem } from './systems/bisleriDelivery.js';
 
-// Clean up any stale Service Workers so fresh deploys load immediately
+const isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || window.innerWidth < 768;
+
+// Clean up any stale Service Workers & auto cache-bust if server buildId changed
+const CLIENT_BUILD_ID = typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : null;
+
+async function checkBuildVersionAndReload(serverBuildId) {
+  if (!serverBuildId || !CLIENT_BUILD_ID || serverBuildId === CLIENT_BUILD_ID) return;
+  if (sessionStorage.getItem('sv_reloaded_build') === serverBuildId) return;
+  sessionStorage.setItem('sv_reloaded_build', serverBuildId);
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+    if ('caches' in window) {
+      const keys = await window.caches.keys();
+      await Promise.all(keys.map((k) => window.caches.delete(k)));
+    }
+  } catch {}
+
+  window.location.replace(window.location.pathname + '?v=' + encodeURIComponent(serverBuildId));
+}
+
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then((regs) => {
     for (const r of regs) r.unregister();
   }).catch(() => {});
 }
+fetch('/api/version', { cache: 'no-store' })
+  .then((r) => (r.ok ? r.json() : null))
+  .then((d) => { if (d?.buildId) checkBuildVersionAndReload(d.buildId); })
+  .catch(() => {});
 
 // ==================== RENDERER ====================
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2.0));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -67,8 +97,8 @@ const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.25);
 sunLight.position.set(34, 52, 28);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(1024, 1024);
-sunLight.shadow.camera.left = -45; sunLight.shadow.camera.right = 45;
-sunLight.shadow.camera.top = 45; sunLight.shadow.camera.bottom = -45;
+sunLight.shadow.camera.left = -34; sunLight.shadow.camera.right = 34;
+sunLight.shadow.camera.top = 34; sunLight.shadow.camera.bottom = -34;
 sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 140;
 sunLight.shadow.bias = -0.0005;
 sunLight.shadow.normalBias = 0.04;
@@ -85,6 +115,10 @@ const nightHorror = new NightHorrorSystem(scene, audio);
 let hud;
 const onInteractModal = (info) => hud?.showModal(info);
 
+const smartboardOS = new SmartboardOS(scene, renderer);
+const receptionPC = new ReceptionPC(scene, renderer);
+const bisleriDelivery = new BisleriDeliverySystem(scene);
+
 const { group: extGroup, updateFlag } = buildCampusExterior(scene, matLib, physics, onInteractModal, dayNight, audio);
 const { group: structGroup, updateCctvLeds } = buildCampusStructure(scene, matLib, physics, onInteractModal);
 const { group: intGroup, updateFans, setRoomLight, updateRoomLights } = buildRoomInteriors(
@@ -96,7 +130,9 @@ const { group: intGroup, updateFans, setRoomLight, updateRoomLights } = buildRoo
     audio.playSwitchClick();
     mp.sendLightToggle(roomId, on);
   },
-  () => enterUnderground()
+  () => enterUnderground(),
+  (room) => smartboardOS.open(room),
+  () => receptionPC.open()
 );
 buildTeacherNPCs(scene, physics, onInteractModal);
 
@@ -193,17 +229,10 @@ const toggleFlashlight = () => {
 const remoteP = new RemotePlayers(scene, camera);
 
 // ==================== MULTIPLAYER & ZERO-CACHE VERSION CHECK ====================
-let knownBuildId = null;
-
 const mp = new MultiplayerClient({
   onWorldInit: (snap) => {
     if (snap.buildId) {
-      if (knownBuildId && knownBuildId !== snap.buildId) {
-        hud?.addChatMsg({ system: true, text: 'New update detected, reloading...' });
-        setTimeout(() => window.location.reload(), 600);
-        return;
-      }
-      knownBuildId = snap.buildId;
+      checkBuildVersionAndReload(snap.buildId);
     }
     if (snap.cycleEpochMs) dayNight.setEpoch(snap.cycleEpochMs);
     if (snap.roomLights) {
@@ -218,6 +247,7 @@ const mp = new MultiplayerClient({
       seatSystem.markOccupied(seatId, pid);
     }
     if (snap.visitors) stageBoard.update(snap.visitors);
+    if (snap.schoolLogs) receptionPC.setLogs(snap.schoolLogs);
     if (snap.chatHistory) {
       for (const m of snap.chatHistory) hud?.addChatMsg(m);
     }
@@ -235,6 +265,8 @@ const mp = new MultiplayerClient({
   },
   onLightUpdated: ({ roomId, on }) => setRoomLight(roomId, on),
   onVisitorsUpdated: (v) => stageBoard.update(v),
+  onSchoolLog: (l) => receptionPC.addLog(l),
+  onBisleriDispatched: () => bisleriDelivery.triggerDelivery(),
   onSeatClaimed: (d) => seatSystem.markOccupied(d.seatId, d.playerId),
   onSeatReleased: (d) => seatSystem.markReleased(d.seatId),
   onSeatDenied: () => hud?.addChatMsg({ system: true, text: 'Seat already occupied!' }),
@@ -288,7 +320,6 @@ const seatSystem = new SeatSystem(
 document.getElementById('stand-btn').addEventListener('click', () => seatSystem.stand());
 
 // ==================== HUD, PHONE & TOUCH CONTROLS ====================
-const isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || window.innerWidth < 768;
 const touchControls = new TouchControls(document.getElementById('app'), isMobile);
 
 hud = new CampusHUD((x, y, z, yaw) => controller.teleport(x, y, z, yaw));
@@ -300,20 +331,24 @@ const phone = new InGamePhone(scene, renderer, {
   onOpenChat: () => hud.toggleChat(true),
   onToggleFlashlight: toggleFlashlight,
   onCameraSnap: () => audio.playCameraSnap(),
+  onCallBisleri: () => {
+    bisleriDelivery.triggerDelivery();
+    mp.sendBisleriOrder();
+  },
   onGraphicsChange: (quality) => {
     if (quality === 'low') {
       renderer.setPixelRatio(1.0);
       renderer.shadowMap.enabled = false;
     } else if (quality === 'medium') {
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
       renderer.shadowMap.enabled = true;
       sunLight.shadow.mapSize.set(1024, 1024);
       sunLight.shadow.map?.dispose();
       sunLight.shadow.map = null;
     } else {
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.0));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2.0));
       renderer.shadowMap.enabled = true;
-      sunLight.shadow.mapSize.set(2048, 2048);
+      sunLight.shadow.mapSize.set(1024, 1024);
       sunLight.shadow.map?.dispose();
       sunLight.shadow.map = null;
     }
@@ -412,7 +447,7 @@ document.getElementById('btn-enter').addEventListener('click', () => {
 canvas.addEventListener('click', () => {
   if (!joinOverlay.classList.contains('hidden')) return;
   if (document.activeElement?.tagName === 'INPUT') return;
-  if (!hud.isModalOpen() && !volleyball.isTeamModalOpen() && !isMobile) controller.lockPointer();
+  if (!hud.isModalOpen() && !volleyball.isTeamModalOpen() && !smartboardOS.isOpen && !receptionPC.isOpen && !isMobile) controller.lockPointer();
 });
 
 function handleViewportResize() {
@@ -432,7 +467,7 @@ window.addEventListener('orientationchange', () => {
 
 // ==================== MULTIPLAYER DELTA SYNC (15 Hz) ====================
 let lastMoveSend = 0;
-let lastSent = { x: NaN, y: NaN, z: NaN, yaw: NaN, anim: '', heldItem: '' };
+let lastSent = { x: NaN, y: NaN, z: NaN, yaw: NaN, anim: '', heldItem: '', zone: 'school', phoneOpen: false, flashlightOn: false };
 
 function maybeBroadcastMove(now) {
   if (!mp.connected || now - lastMoveSend < 66) return;
@@ -447,11 +482,13 @@ function maybeBroadcastMove(now) {
     Math.abs(yaw - lastSent.yaw) > 0.02 ||
     anim !== lastSent.anim ||
     heldItem !== lastSent.heldItem ||
-    currentZone !== lastSent.zone;
+    currentZone !== lastSent.zone ||
+    phone.isOpen !== lastSent.phoneOpen ||
+    flashlightOn !== lastSent.flashlightOn;
 
   if (!changed) return;
   lastMoveSend = now;
-  lastSent = { x: controller.position.x, y: controller.position.y, z: controller.position.z, yaw, anim, heldItem, zone: currentZone };
+  lastSent = { x: controller.position.x, y: controller.position.y, z: controller.position.z, yaw, anim, heldItem, zone: currentZone, phoneOpen: phone.isOpen, flashlightOn };
   mp.sendMove(lastSent);
 }
 
@@ -486,13 +523,22 @@ function animate(now) {
     }
   }
 
-  const blockingModal = hud.isModalOpen() || volleyball.isTeamModalOpen() || !joinOverlay.classList.contains('hidden');
+  const blockingModal = hud.isModalOpen() || volleyball.isTeamModalOpen() || smartboardOS.isOpen || receptionPC.isOpen || !joinOverlay.classList.contains('hidden');
   controller.paused = blockingModal;
   if (!seatedSeat) {
     controller.update(dt);
   } else {
     student.animate(dt, 0, 'sit');
   }
+
+  // Safety floor catch in Underground Horror Map
+  if (currentZone === 'underground' && undergroundLevel && controller.position.y < -25) {
+    const sp = undergroundLevel.getSpawnPoint();
+    controller.teleport(sp.x, sp.y, sp.z, sp.yaw);
+  }
+
+  // Update 3D iPhone 18 Pro Max in hand & Flashlight beam
+  student.setGearState(phone.isOpen, flashlightOn);
 
   // Update Flashlight SpotLight position & aim
   if (flashlightOn) {
@@ -518,6 +564,7 @@ function animate(now) {
     updateRoomLights(controller.position, dayNight.nightFactor);
     nightHorror.update(dt, timeSec, dayNight.nightFactor, controller.position, controller.yaw, flashlightOn);
     volleyball.tick(dt);
+    bisleriDelivery.tick(dt);
     updateFans(timeSec);
     updateFlag(timeSec);
     updateCctvLeds(timeSec);
@@ -554,6 +601,8 @@ function animate(now) {
 
   hud.update(controller.position, controller.yaw, controller.firstPerson, nearestInteractable, currentFps, remoteP.players, nightHorror.getActiveGhosts());
   phone.updateCameraFeed(now, controller.position, controller.yaw, controller.pitch, student.mesh);
+  smartboardOS.tick(now);
+  receptionPC.tick(now);
 
   renderer.render(scene, camera);
 }

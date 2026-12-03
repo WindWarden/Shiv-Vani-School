@@ -36,7 +36,7 @@ export class UndergroundHorrorLevel {
     this.Y = -20; // Isolated underground elevation
     this.group = new THREE.Group();
     this.group.name = 'UndergroundHorror';
-    this.physics = new PhysicsWorld();
+    this.physics = new PhysicsWorld(this.Y);
 
     this._disposables = { geos: [], mats: [], texs: [] };
     this._flickerLights = [];
@@ -69,15 +69,15 @@ export class UndergroundHorrorLevel {
     const d = z2 - z1;
     const cx = (x1 + x2) * 0.5;
     const cz = (z1 + z2) * 0.5;
-    // Floor & ceiling
-    this._addBox(w, 0.2, d, cx, -0.1, cz, floorMat, false);
-    this.physics.addFloorSlab(x1, z1, x2, z2, this.Y);
-    this._addBox(w, 0.2, d, cx, h + 0.1, cz, wallMat, false);
-    // West & East walls
-    this._addBox(0.25, h, d, x1 - 0.12, h * 0.5, cz, wallMat, true);
-    this._addBox(0.25, h, d, x2 + 0.12, h * 0.5, cz, wallMat, true);
-    if (!openN) this._addBox(w, h, 0.25, cx, h * 0.5, z1 - 0.12, wallMat, true);
-    if (!openS) this._addBox(w, h, 0.25, cx, h * 0.5, z2 + 0.12, wallMat, true);
+    // Thick watertight floor & ceiling
+    this._addBox(w + 0.6, 0.6, d + 0.6, cx, -0.3, cz, floorMat, true);
+    this.physics.addFloorSlab(x1 - 0.5, z1 - 0.5, x2 + 0.5, z2 + 0.5, this.Y);
+    this._addBox(w + 0.6, 0.3, d + 0.6, cx, h + 0.15, cz, wallMat, false);
+    // Thick solid West & East walls
+    this._addBox(0.5, h + 0.6, d + 0.5, x1 - 0.25, h * 0.5, cz, wallMat, true);
+    this._addBox(0.5, h + 0.6, d + 0.5, x2 + 0.25, h * 0.5, cz, wallMat, true);
+    if (!openN) this._addBox(w + 0.5, h + 0.6, 0.5, cx, h * 0.5, z1 - 0.25, wallMat, true);
+    if (!openS) this._addBox(w + 0.5, h + 0.6, 0.5, cx, h * 0.5, z2 + 0.25, wallMat, true);
   }
 
   _buildLevel() {

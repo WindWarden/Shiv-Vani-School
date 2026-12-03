@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 export class InGamePhone {
-  constructor(scene, renderer, { onOpenMap, onOpenDirectory, onOpenChat, onToggleFlashlight, onCameraSnap, onGraphicsChange }) {
+  constructor(scene, renderer, { onOpenMap, onOpenDirectory, onOpenChat, onToggleFlashlight, onCameraSnap, onCallBisleri, onGraphicsChange }) {
     this.scene = scene;
     this.renderer = renderer;
     this.onOpenMap = onOpenMap;
@@ -9,10 +9,11 @@ export class InGamePhone {
     this.onOpenChat = onOpenChat;
     this.onToggleFlashlight = onToggleFlashlight;
     this.onCameraSnap = onCameraSnap;
+    this.onCallBisleri = onCallBisleri;
     this.onGraphicsChange = onGraphicsChange;
 
     this.isOpen = false;
-    this.activeApp = 'home'; // 'home' | 'camera' | 'graphics'
+    this.activeApp = 'home'; // 'home' | 'camera' | 'contacts' | 'graphics'
     this.isFrontCam = false;
     this.nightVision = false;
     this._lastCamRender = 0;
@@ -30,6 +31,7 @@ export class InGamePhone {
     this.overlay = document.getElementById('phone-overlay');
     this.screenHome = document.getElementById('phone-home');
     this.screenCam = document.getElementById('phone-camera');
+    this.screenContacts = document.getElementById('phone-contacts');
     this.screenGfx = document.getElementById('phone-graphics');
     this.camCanvas = document.getElementById('phone-cam-canvas');
     this.camCtx = this.camCanvas.getContext('2d');
@@ -52,6 +54,20 @@ export class InGamePhone {
     document.getElementById('app-map').addEventListener('click', () => { this.onOpenMap?.(); });
     document.getElementById('app-dir').addEventListener('click', () => { this.onOpenDirectory?.(); });
     document.getElementById('app-chat').addEventListener('click', () => { this.onOpenChat?.(); });
+    document.getElementById('app-contacts')?.addEventListener('click', () => this.showApp('contacts'));
+    const callBtn = document.getElementById('btn-call-bisleri');
+    const callStatus = document.getElementById('bisleri-call-status');
+    callBtn?.addEventListener('click', () => {
+      if (callBtn.disabled) return;
+      callBtn.disabled = true;
+      callStatus?.classList.remove('hidden');
+      this.onCallBisleri?.();
+      setTimeout(() => {
+        callStatus?.classList.add('hidden');
+        callBtn.disabled = false;
+        this.showApp('home');
+      }, 5000);
+    });
     document.getElementById('app-flash')?.addEventListener('click', (e) => {
       const on = this.onToggleFlashlight?.();
       e.currentTarget.style.background = on ? 'rgba(234,179,8,0.45)' : 'rgba(255,255,255,0.1)';
@@ -89,6 +105,7 @@ export class InGamePhone {
     this.activeApp = app;
     this.screenHome.classList.toggle('hidden', app !== 'home');
     this.screenCam.classList.toggle('hidden', app !== 'camera');
+    this.screenContacts?.classList.toggle('hidden', app !== 'contacts');
     this.screenGfx.classList.toggle('hidden', app !== 'graphics');
   }
 

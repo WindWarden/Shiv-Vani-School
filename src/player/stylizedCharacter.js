@@ -49,10 +49,26 @@ function getShared() {
       buckle: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8, roughness: 0.25 }),
       eyeWhite: new THREE.MeshBasicMaterial({ color: 0xffffff }),
       eyePupil: new THREE.MeshBasicMaterial({ color: 0x111827 }),
-      blobShadow: new THREE.MeshBasicMaterial({ map: createContactShadowTexture(), transparent: true, depthWrite: false })
+      blobShadow: new THREE.MeshBasicMaterial({ map: createContactShadowTexture(), transparent: true, depthWrite: false }),
+      titanium: new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.25 }),
+      phoneScreen: new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
+      beamMat: new THREE.MeshBasicMaterial({
+        color: 0xfffbeb,
+        transparent: true,
+        opacity: 0.14,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      })
     },
-    blobGeo: new THREE.PlaneGeometry(0.75, 0.75)
+    blobGeo: new THREE.PlaneGeometry(0.75, 0.75),
+    phoneBodyGeo: new THREE.BoxGeometry(0.085, 0.17, 0.014),
+    phoneScreenGeo: new THREE.PlaneGeometry(0.075, 0.155),
+    phoneIslandGeo: new THREE.BoxGeometry(0.036, 0.036, 0.008),
+    beamGeo: new THREE.ConeGeometry(1.15, 5.5, 14, 1, true)
   };
+  shared.beamGeo.translate(0, -2.75, 0);
+  shared.beamGeo.rotateX(Math.PI / 2);
   return shared;
 }
 
@@ -150,6 +166,24 @@ export function createStylizedStudent(house = 'aravali', gender = 'boy') {
   const armL = makeArm(-armX);
   const armR = makeArm(armX);
 
+  // 3D iPhone 18 Pro Max in right hand + additive Flashlight Beam Cone
+  const phoneGroup = new THREE.Group();
+  phoneGroup.position.set(0, -0.45, -0.07);
+  phoneGroup.rotation.x = -0.35;
+  const pBody = new THREE.Mesh(s.geo.phoneBodyGeo, s.mat.titanium);
+  const pScreen = new THREE.Mesh(s.geo.phoneScreenGeo, s.mat.phoneScreen);
+  pScreen.position.z = 0.008;
+  const pIsland = new THREE.Mesh(s.geo.phoneIslandGeo, s.mat.belt);
+  pIsland.position.set(-0.02, 0.055, -0.009);
+  phoneGroup.add(pBody, pScreen, pIsland);
+  phoneGroup.visible = false;
+  armR.add(phoneGroup);
+
+  const beamCone = new THREE.Mesh(s.geo.beamGeo, s.mat.beamMat);
+  beamCone.position.set(0, 1.25, -0.35);
+  beamCone.visible = false;
+  body.add(beamCone);
+
   // Articulated Legs (Girl: bare thigh + knee-high white socks + shoes; Boy: check trousers + shoes)
   const makeLeg = (x) => {
     const pivot = new THREE.Group();
@@ -193,6 +227,15 @@ export function createStylizedStudent(house = 'aravali', gender = 'boy') {
   let bubbleTimer = 0;
   let hitTimer = 0;
   let walkCycle = 0;
+  let holdingPhone = false;
+  let torchOn = false;
+
+  const setGearState = (phoneOpen, flashlightOn) => {
+    holdingPhone = Boolean(phoneOpen);
+    torchOn = Boolean(flashlightOn);
+    phoneGroup.visible = holdingPhone || torchOn;
+    beamCone.visible = torchOn;
+  };
 
   const showChatBubble = (text) => {
     const ctx = bubbleCanvas.getContext('2d');
@@ -276,9 +319,12 @@ export function createStylizedStudent(house = 'aravali', gender = 'boy') {
       legL.rotation.x *= 0.8;
       legR.rotation.x *= 0.8;
       armL.rotation.x = armL.rotation.x * 0.8 + breath;
-      armR.rotation.x = hitTimer > 0 ? -1.4 : armR.rotation.x * 0.8 - breath;
+      armR.rotation.x = hitTimer > 0 ? -1.4 : ((holdingPhone || torchOn) ? -0.95 : (armR.rotation.x * 0.8 - breath));
+    }
+    if (animState !== 'idle' && (holdingPhone || torchOn) && hitTimer <= 0) {
+      armR.rotation.x = -0.95;
     }
   };
 
-  return { root, body, badgeMat, armL, armR, legL, legR, updateAnim, showChatBubble, triggerHitAnim };
+  return { root, body, badgeMat, armL, armR, legL, legR, updateAnim, showChatBubble, triggerHitAnim, setGearState };
 }

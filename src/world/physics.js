@@ -1,5 +1,6 @@
 export class PhysicsWorld {
-  constructor() {
+  constructor(baseGroundY = 0) {
+    this.baseGroundY = baseGroundY;
     this.colliders = []; // { minX, minY, maxX, maxY, minZ, maxZ, active }
     this.floors = [];    // { minX, maxX, minZ, maxZ, y }
     this.ramps = [];     // { minX, maxX, minZ, maxZ, axis: 'x'|'z', yStart, yEnd }
@@ -51,7 +52,7 @@ export class PhysicsWorld {
    * Computes highest walkable surface <= currentY + stepUpHeight at (x, z).
    */
   getGroundHeight(x, z, currentY, maxStepUp = 0.75) {
-    let bestY = 0; // ground base plane
+    let bestY = -1000;
     const cap = currentY + maxStepUp;
 
     for (const f of this.floors) {
@@ -78,7 +79,7 @@ export class PhysicsWorld {
       }
     }
 
-    return bestY;
+    return bestY > -999 ? bestY : this.baseGroundY;
   }
 
   /**

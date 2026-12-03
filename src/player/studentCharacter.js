@@ -19,6 +19,7 @@ export function createStudentCharacter(house = 'aravali', gender = 'boy') {
     },
     showChatBubble: (t) => char.showChatBubble(t),
     triggerHitAnim: () => char.triggerHitAnim(),
+    setGearState: (phoneOpen, flashlightOn) => char.setGearState(phoneOpen, flashlightOn),
     animate: (dt, speedRatio, stateOverride = null) => {
       elapsed += dt;
       let state = stateOverride;

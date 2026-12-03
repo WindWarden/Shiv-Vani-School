@@ -43,6 +43,8 @@ export class MultiplayerClient {
     this.socket.on('basketball:updated', (d) => this.callbacks.onBasketballUpdated?.(d));
     this.socket.on('volleyball:updated', (d) => this.callbacks.onVolleyballUpdated?.(d));
     this.socket.on('visitors:updated', (d) => this.callbacks.onVisitorsUpdated?.(d));
+    this.socket.on('school:log', (l) => this.callbacks.onSchoolLog?.(l));
+    this.socket.on('bisleri:dispatched', (d) => this.callbacks.onBisleriDispatched?.(d));
     this.socket.on('chat:message', (m) => this.callbacks.onChatMessage?.(m));
     this.socket.on('disconnect', () => { this.connected = false; });
   }
@@ -61,5 +63,6 @@ export class MultiplayerClient {
   sendBasketballUpdate(ball) { this.emit('basketball:update', ball); }
   sendVolleyballUpdate(vb) { this.emit('volleyball:update', vb); }
   sendVolleyballTeam(act) { this.emit('volleyball:team', act); }
+  sendBisleriOrder() { this.emit('bisleri:order'); }
   sendChat(text) { this.emit('chat:send', { text }); }
 }

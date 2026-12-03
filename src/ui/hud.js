@@ -211,13 +211,13 @@ export class CampusHUD {
 
   detectLocation(pos) {
     if (pos.y < -10) {
-      let zone = 'The Forgotten Basement';
+      let zone = 'Basement — Forgotten Underground';
       let meta = 'Use Flashlight (F) or Night Vision • Find the 1981 Relic';
-      if (pos.z < 6) zone = 'Zone 1 • Ventilation Shaft (Exit Ladder)';
-      else if (pos.z < 24) zone = 'Zone 2 • Rusted Boiler Corridor';
-      else if (pos.z < 34) zone = 'Zone 3 • 1981 Detention Classroom';
-      else if (pos.z < 54) zone = 'Zone 4 • Pillar Labyrinth (Stalker!)';
-      else zone = "Zone 5 • Principal's Vault";
+      if (pos.z < 6) zone = 'Basement — Zone 1: Ventilation Shaft';
+      else if (pos.z < 24) zone = 'Basement — Zone 2: Boiler Corridor';
+      else if (pos.z < 34) zone = 'Basement — Zone 3: 1981 Classroom';
+      else if (pos.z < 54) zone = 'Basement — Zone 4: Pillar Labyrinth';
+      else zone = "Basement — Zone 5: Principal's Vault";
       return { floor: 0, zone, meta, customFloor: 'Underground' };
     }
     const floor = Math.max(0, Math.min(3, Math.floor((pos.y + 0.5) / FLOOR_HEIGHT)));

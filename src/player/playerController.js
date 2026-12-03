@@ -104,10 +104,11 @@ export class PlayerController {
     this.isMoving = move.lengthSq() > 0;
     let horizSpeed = 0;
 
+    // Sub-step horizontal movement + collision so sprinting or frame drops never tunnel through walls
+    const steps = (clampedDt > 0.022 || this.sprinting) ? 2 : 1;
+    const subDt = clampedDt / steps;
     if (this.isMoving) {
       move.normalize();
-      this.position.x += move.x * moveSpeed * clampedDt;
-      this.position.z += move.z * moveSpeed * clampedDt;
       horizSpeed = moveSpeed / 4.8;
       if (!this.firstPerson) {
         const targetRot = Math.atan2(-move.x, -move.z);
@@ -125,24 +126,29 @@ export class PlayerController {
     }
     this.requestJump = false;
 
-    // Gravity
-    this.velocityY -= 16.5 * clampedDt;
-    this.position.y += this.velocityY * clampedDt;
+    for (let s = 0; s < steps; s++) {
+      if (this.isMoving) {
+        this.position.x += move.x * moveSpeed * subDt;
+        this.position.z += move.z * moveSpeed * subDt;
+      }
+      this.velocityY -= 16.5 * subDt;
+      this.position.y += this.velocityY * subDt;
 
-    // Collision
-    this.physics.resolveHorizontal(this.position, 0.34, 1.65);
-    if (this.position.y > -5) {
-      this.position.x = Math.max(-44, Math.min(44, this.position.x));
-      this.position.z = Math.max(-37, Math.min(43, this.position.z));
+      this.physics.resolveHorizontal(this.position, 0.34, 1.65);
+      if (this.position.y > -5) {
+        this.position.x = Math.max(-44, Math.min(44, this.position.x));
+        this.position.z = Math.max(-37, Math.min(43, this.position.z));
+      }
+
+      const groundY = this.physics.getGroundHeight(this.position.x, this.position.z, this.position.y, 0.72);
+      if (this.position.y <= groundY + 0.02 && this.velocityY <= 0) {
+        this.position.y = groundY; this.velocityY = 0; this.grounded = true;
+      } else if (this.grounded && this.position.y > groundY && this.position.y - groundY < 0.45) {
+        this.position.y = groundY;
+      } else if (this.position.y > groundY + 0.05) {
+        this.grounded = false;
+      }
     }
-
-    // Ground
-    const groundY = this.physics.getGroundHeight(this.position.x, this.position.z, this.position.y, 0.72);
-    if (this.position.y <= groundY + 0.02 && this.velocityY <= 0) {
-      this.position.y = groundY; this.velocityY = 0; this.grounded = true;
-    } else if (this.grounded && this.position.y > groundY && this.position.y - groundY < 0.45) {
-      this.position.y = groundY;
-    } else if (this.position.y > groundY + 0.05) { this.grounded = false; }
 
     this.character.mesh.position.copy(this.position);
     const animState = !this.grounded ? 'jump' : (this.isMoving ? (this.sprinting ? 'sprint' : 'walk') : 'idle');
