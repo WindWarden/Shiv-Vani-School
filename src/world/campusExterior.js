@@ -426,8 +426,7 @@ export function buildCampusExterior(scene, matLib, physics, onInteract, dayNight
     group.add(gBin, bBin);
   }
 
-  // 7. Yellow School Bus in West Ground Open Side Bay (svms side.jpeg)
-  addSchoolBus(group, -22.2, 8.2, matLib, physics);
+  // 7. Yellow School Bus is now managed by BusSystem (driveable & multiplayer synced)
 
   // 8. Courtyard Benches under trees
   for (const [bx, bz] of [[-12.0, -7.2], [12.0, -7.2]]) {

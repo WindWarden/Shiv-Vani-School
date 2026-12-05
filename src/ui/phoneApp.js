@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 export class InGamePhone {
-  constructor(scene, renderer, { onOpenMap, onOpenDirectory, onOpenChat, onToggleFlashlight, onCameraSnap, onCallBisleri, onGraphicsChange }) {
+  constructor(scene, renderer, { onOpenMap, onOpenDirectory, onOpenChat, onToggleFlashlight, onCameraSnap, onCallBisleri, onGraphicsChange, onWeatherChange, onLaunchFireworks }) {
     this.scene = scene;
     this.renderer = renderer;
     this.onOpenMap = onOpenMap;
@@ -11,6 +11,8 @@ export class InGamePhone {
     this.onCameraSnap = onCameraSnap;
     this.onCallBisleri = onCallBisleri;
     this.onGraphicsChange = onGraphicsChange;
+    this.onWeatherChange = onWeatherChange;
+    this.onLaunchFireworks = onLaunchFireworks;
 
     this.isOpen = false;
     this.activeApp = 'home'; // 'home' | 'camera' | 'contacts' | 'graphics'
@@ -32,6 +34,8 @@ export class InGamePhone {
     this.screenHome = document.getElementById('phone-home');
     this.screenCam = document.getElementById('phone-camera');
     this.screenContacts = document.getElementById('phone-contacts');
+    this.screenRadar = document.getElementById('phone-radar');
+    this.screenWeather = document.getElementById('phone-weather');
     this.screenGfx = document.getElementById('phone-graphics');
     this.camCanvas = document.getElementById('phone-cam-canvas');
     this.camCtx = this.camCanvas.getContext('2d');
@@ -72,7 +76,19 @@ export class InGamePhone {
       const on = this.onToggleFlashlight?.();
       e.currentTarget.style.background = on ? 'rgba(234,179,8,0.45)' : 'rgba(255,255,255,0.1)';
     });
+    document.getElementById('app-radar')?.addEventListener('click', () => this.showApp('radar'));
+    document.getElementById('app-weather')?.addEventListener('click', () => this.showApp('weather'));
+    document.getElementById('app-fireworks')?.addEventListener('click', () => {
+      this.onLaunchFireworks?.();
+    });
     document.getElementById('app-gfx').addEventListener('click', () => this.showApp('graphics'));
+
+    document.querySelectorAll('.weather-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.setWeatherActive(btn.dataset.weather);
+        this.onWeatherChange?.(btn.dataset.weather);
+      });
+    });
 
     document.getElementById('phone-shutter').addEventListener('click', () => this._capturePhoto());
     this.photoDownload.addEventListener('click', async (e) => {
@@ -106,7 +122,38 @@ export class InGamePhone {
     this.screenHome.classList.toggle('hidden', app !== 'home');
     this.screenCam.classList.toggle('hidden', app !== 'camera');
     this.screenContacts?.classList.toggle('hidden', app !== 'contacts');
+    this.screenRadar?.classList.toggle('hidden', app !== 'radar');
+    this.screenWeather?.classList.toggle('hidden', app !== 'weather');
     this.screenGfx.classList.toggle('hidden', app !== 'graphics');
+  }
+
+  setWeatherActive(mode) {
+    document.querySelectorAll('.weather-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.weather === mode);
+    });
+  }
+
+  updateRadar(dist, isNight) {
+    if (!this.isOpen || this.activeApp !== 'radar') return;
+    const ring = document.getElementById('radar-ring');
+    const st = document.getElementById('radar-status');
+    if (!ring || !st) return;
+    if (!isNight) {
+      ring.style.borderColor = '#64748b';
+      st.textContent = 'Daytime — Ghost Dormant';
+      return;
+    }
+    const d = Math.round(dist);
+    if (d < 10) {
+      ring.style.borderColor = '#ef4444';
+      st.textContent = `DANGER! ${d}m away!`;
+    } else if (d < 22) {
+      ring.style.borderColor = '#f59e0b';
+      st.textContent = `Nearby: ${d}m`;
+    } else {
+      ring.style.borderColor = '#22c55e';
+      st.textContent = `Clear (${d}m)`;
+    }
   }
 
   _capturePhoto() {

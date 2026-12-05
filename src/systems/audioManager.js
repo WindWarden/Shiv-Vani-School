@@ -360,4 +360,166 @@ export class AudioManager {
       }
     }
   }
+
+  playBusHorn() {
+    try {
+      const ctx = this._getCtx();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      for (const freq of [293.66, 369.99]) {
+        const osc = ctx.createOscillator();
+        const vol = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, t);
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 1100;
+        vol.gain.setValueAtTime(0.001, t);
+        vol.gain.linearRampToValueAtTime(0.18, t + 0.03);
+        vol.gain.setValueAtTime(0.18, t + 0.28);
+        vol.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+        osc.connect(lp);
+        lp.connect(vol);
+        this._routeNode(vol, true);
+        osc.start(t);
+        osc.stop(t + 0.45);
+      }
+    } catch {}
+  }
+
+  playPaChime() {
+    try {
+      const ctx = this._getCtx();
+      if (!ctx) return;
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((f, idx) => {
+        const t = ctx.currentTime + idx * 0.14;
+        const osc = ctx.createOscillator();
+        const vol = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, t);
+        vol.gain.setValueAtTime(0.18, t);
+        vol.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+        osc.connect(vol);
+        this._routeNode(vol, true);
+        osc.start(t);
+        osc.stop(t + 0.5);
+      });
+    } catch {}
+  }
+
+  playFireworkPop() {
+    try {
+      const ctx = this._getCtx();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      // Whistle up then crackle boom
+      const osc = ctx.createOscillator();
+      const vol = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, t);
+      osc.frequency.exponentialRampToValueAtTime(1400, t + 0.22);
+      vol.gain.setValueAtTime(0.08, t);
+      vol.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      osc.connect(vol);
+      this._routeNode(vol, true);
+      osc.start(t);
+      osc.stop(t + 0.25);
+
+      setTimeout(() => {
+        this._beep(85, 'triangle', 0.35, 0.26, 0.3, true);
+        this._playNoiseBurst(0.32, 1800, 0.22);
+      }, 210);
+    } catch {}
+  }
+
+  playThunder() {
+    try {
+      this._beep(46, 'sawtooth', 0.9, 0.28, 0.7, true);
+      this._playNoiseBurst(1.3, 420, 0.26);
+    } catch {}
+  }
+
+  playCrunchSip() {
+    this._playNoiseBurst(0.14, 1500, 0.15);
+    setTimeout(() => this._beep(620, 'sine', 0.1, 0.14, 0.08, false), 90);
+  }
+
+  playFizz() {
+    this._playNoiseBurst(0.35, 3200, 0.12);
+    this._beep(320, 'sine', 0.18, 0.12, 0.15, true);
+  }
+
+  _playNoiseBurst(duration, cutoff, gainVal) {
+    try {
+      const ctx = this._getCtx();
+      if (!ctx) return;
+      const len = Math.max(1, Math.floor(ctx.sampleRate * duration));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = cutoff;
+      const vol = ctx.createGain();
+      const t = ctx.currentTime;
+      vol.gain.setValueAtTime(gainVal, t);
+      vol.gain.exponentialRampToValueAtTime(0.001, t + duration);
+      src.connect(filter);
+      filter.connect(vol);
+      this._routeNode(vol, true);
+      src.start(t);
+    } catch {}
+  }
+
+  setRainAmbiance(level) {
+    if (!this._ctx || this._ctx.state !== 'running') return;
+    if (!this._rainStarted && level > 0.01) {
+      this._rainStarted = true;
+      const len = this._ctx.sampleRate * 2;
+      const buf = this._ctx.createBuffer(1, len, this._ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      const src = this._ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const bp = this._ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1100;
+      bp.Q.value = 0.6;
+      this._rainGain = this._ctx.createGain();
+      this._rainGain.gain.value = 0;
+      src.connect(bp);
+      bp.connect(this._rainGain);
+      this._rainGain.connect(this._master);
+      src.start();
+    }
+    if (this._rainGain) {
+      const target = level > 0.01 ? Math.min(0.14, level * 0.12) : 0;
+      this._rainGain.gain.setTargetAtTime(target, this._ctx.currentTime, 0.35);
+    }
+  }
+
+  updateDjBeat(djOn, isInAud, dt) {
+    if (!djOn || !this._ctx || this._ctx.state !== 'running') return;
+    this._djTimer = (this._djTimer || 0) - dt;
+    if (this._djTimer <= 0) {
+      this._djTimer = 0.24; // 125 BPM 8th-note grid
+      this._djStep = ((this._djStep || 0) + 1) % 8;
+      const volScale = isInAud ? 1.0 : 0.22;
+      const s = this._djStep;
+      if (s === 0 || s === 4) {
+        this._beep(62, 'sine', 0.16, 0.28 * volScale, 0.14, isInAud);
+      }
+      if (s === 2 || s === 6) {
+        this._playNoiseBurst(0.08, 2600, 0.12 * volScale);
+      }
+      if (s % 2 === 1) {
+        const bassNotes = [110, 130.8, 146.8, 164.8];
+        this._beep(bassNotes[s % bassNotes.length], 'sawtooth', 0.12, 0.09 * volScale, 0.1, isInAud);
+      }
+    }
+  }
 }

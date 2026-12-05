@@ -184,6 +184,27 @@ export function createStylizedStudent(house = 'aravali', gender = 'boy') {
   beamCone.visible = false;
   body.add(beamCone);
 
+  // 1981 Golden Legacy Crown (hidden until unlocked)
+  const crownGroup = new THREE.Group();
+  crownGroup.position.set(0, 1.78, 0);
+  const crownMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    emissive: 0x78350f,
+    emissiveIntensity: 0.35,
+    metalness: 0.85,
+    roughness: 0.22
+  });
+  const crownBand = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.135, 0.055, 8), crownMat);
+  crownGroup.add(crownBand);
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.08, 4), crownMat);
+    spike.position.set(Math.cos(a) * 0.115, 0.06, Math.sin(a) * 0.115);
+    crownGroup.add(spike);
+  }
+  crownGroup.visible = false;
+  body.add(crownGroup);
+
   // Articulated Legs (Girl: bare thigh + knee-high white socks + shoes; Boy: check trousers + shoes)
   const makeLeg = (x) => {
     const pivot = new THREE.Group();
@@ -237,6 +258,10 @@ export function createStylizedStudent(house = 'aravali', gender = 'boy') {
     beamCone.visible = torchOn;
   };
 
+  const setCrown = (hasCrown) => {
+    crownGroup.visible = Boolean(hasCrown);
+  };
+
   const showChatBubble = (text) => {
     const ctx = bubbleCanvas.getContext('2d');
     ctx.clearRect(0, 0, 384, 112);
@@ -286,17 +311,63 @@ export function createStylizedStudent(house = 'aravali', gender = 'boy') {
 
     if (hitTimer > 0) hitTimer -= dt;
 
-    if (animState === 'sit') {
+    if (animState === 'sit' || animState === 'emote_sit') {
       body.position.y = -0.34;
-      body.rotation.x = 0;
+      body.rotation.set(0, 0, 0);
       legL.rotation.x = -Math.PI * 0.48;
       legR.rotation.x = -Math.PI * 0.48;
-      armL.rotation.x = -0.25;
-      armR.rotation.x = -0.25;
+      armL.rotation.set(-0.25, 0, 0);
+      armR.rotation.set(-0.25, 0, 0);
       return;
     }
 
     body.position.y = 0;
+    body.rotation.z = 0;
+    armL.rotation.z = 0;
+    armR.rotation.z = 0;
+
+    if (animState === 'emote_dance') {
+      const b = Math.sin(timeSec * 9);
+      body.position.y = Math.abs(Math.sin(timeSec * 9)) * 0.09;
+      body.rotation.z = b * 0.14;
+      armL.rotation.set(-1.3 + b * 0.7, 0, -0.45);
+      armR.rotation.set(-1.3 - b * 0.7, 0, 0.45);
+      legL.rotation.x = b * 0.35;
+      legR.rotation.x = -b * 0.35;
+      return;
+    }
+    if (animState === 'emote_wave') {
+      armR.rotation.set(-2.5, 0, 0.35 + Math.sin(timeSec * 10) * 0.45);
+      armL.rotation.set(0.05, 0, -0.1);
+      legL.rotation.x = 0;
+      legR.rotation.x = 0;
+      return;
+    }
+    if (animState === 'emote_clap') {
+      const c = Math.abs(Math.sin(timeSec * 12));
+      armL.rotation.set(-1.15, -0.45 + c * 0.35, 0.35);
+      armR.rotation.set(-1.15, 0.45 - c * 0.35, -0.35);
+      body.position.y = c * 0.03;
+      return;
+    }
+    if (animState === 'emote_salute') {
+      armR.rotation.set(-2.05, 0.4, -0.35);
+      armL.rotation.set(0.05, 0, -0.05);
+      body.rotation.x = 0;
+      legL.rotation.x = 0;
+      legR.rotation.x = 0;
+      return;
+    }
+    if (animState === 'emote_victory') {
+      const hop = Math.abs(Math.sin(timeSec * 7));
+      body.position.y = hop * 0.22;
+      armL.rotation.set(-2.7, 0, -0.35);
+      armR.rotation.set(-2.7, 0, 0.35);
+      legL.rotation.x = -hop * 0.3;
+      legR.rotation.x = hop * 0.25;
+      return;
+    }
+
     if (animState === 'jump') {
       body.rotation.x = 0.08;
       legL.rotation.x = -0.35;
@@ -326,5 +397,5 @@ export function createStylizedStudent(house = 'aravali', gender = 'boy') {
     }
   };
 
-  return { root, body, badgeMat, armL, armR, legL, legR, updateAnim, showChatBubble, triggerHitAnim, setGearState };
+  return { root, body, badgeMat, armL, armR, legL, legR, updateAnim, showChatBubble, triggerHitAnim, setGearState, setCrown };
 }

@@ -62,8 +62,10 @@ export class RemotePlayers {
       seatId: p.seatId || null,
       zone: p.zone || 'school',
       phoneOpen: Boolean(p.phoneOpen),
-      flashlightOn: Boolean(p.flashlightOn)
+      flashlightOn: Boolean(p.flashlightOn),
+      hasCrown: Boolean(p.hasCrown)
     });
+    char.setCrown(Boolean(p.hasCrown));
   }
 
   update(data) {
@@ -79,6 +81,10 @@ export class RemotePlayers {
     entry.phoneOpen = Boolean(data.phoneOpen);
     entry.flashlightOn = Boolean(data.flashlightOn);
     entry.char.setGearState(entry.phoneOpen, entry.flashlightOn);
+    if (data.hasCrown !== undefined) {
+      entry.hasCrown = Boolean(data.hasCrown);
+      entry.char.setCrown(entry.hasCrown);
+    }
   }
 
   showBubble(playerId, text) {

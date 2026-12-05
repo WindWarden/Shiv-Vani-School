@@ -27,7 +27,8 @@ export const TELEPORT_POINTS = {
   scilabs: { x: -24.5, y: 8.4, z: -2.0, yaw: Math.PI * 0.5, label: 'Physics & Chemistry Labs (F2)' },
   biolabs: { x: 24.5, y: 8.4, z: -2.0, yaw: -Math.PI * 0.5, label: 'Biology & Bio-Tech Labs (F2)' },
   srlib: { x: -4.0, y: 8.4, z: 22.5, yaw: 0, label: 'Senior Library & Future Skill Lab (F2)' },
-  classrooms_f3: { x: 0, y: 12.6, z: -13.5, yaw: 0, label: 'Class XI–XII Senior Wing (F3)' }
+  classrooms_f3: { x: 0, y: 12.6, z: -13.5, yaw: 0, label: 'Class XI–XII Senior Wing (F3)' },
+  rooftop: { x: 11.5, y: 16.8, z: 13.5, yaw: 0.4, label: 'Open Rooftop Terrace (F4)' }
 };
 
 function makeClassrooms(specs) {

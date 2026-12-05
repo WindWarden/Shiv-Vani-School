@@ -64,7 +64,15 @@ const worldState = {
     scoreB: 0,
     teamA: [null, null, null, null, null],
     teamB: [null, null, null, null, null]
-  }
+  },
+  bus: {
+    x: -22.2, y: 0, z: 8.2, yaw: -Math.PI * 0.5, speed: 0,
+    driverId: null, passengers: [null, null, null], headlights: false
+  },
+  djMode: false,
+  weather: 'clear',
+  ghostScores: {}, // playerName -> points
+  artStrokes: []   // capped at 250 strokes
 };
 
 function addSchoolLog(text) {
@@ -188,7 +196,12 @@ io.on('connection', (socket) => {
       smartboardSlide: worldState.smartboardSlide,
       auditorium: worldState.auditorium,
       basketball: worldState.basketball,
-      volleyball: worldState.volleyball
+      volleyball: worldState.volleyball,
+      bus: worldState.bus,
+      djMode: worldState.djMode,
+      weather: worldState.weather,
+      ghostScores: worldState.ghostScores,
+      artStrokes: worldState.artStrokes
     });
 
     socket.broadcast.emit('player:joined', player);
@@ -209,6 +222,7 @@ io.on('connection', (socket) => {
     p.heldItem = String(data.heldItem || 'none').slice(0, 16);
     p.phoneOpen = Boolean(data.phoneOpen);
     p.flashlightOn = Boolean(data.flashlightOn);
+    p.hasCrown = Boolean(data.hasCrown);
     const prevZone = p.zone;
     p.zone = data.zone === 'underground' ? 'underground' : 'school';
     if (p.zone !== prevZone) {
@@ -219,7 +233,7 @@ io.on('connection', (socket) => {
       id: socket.id,
       x: p.x, y: p.y, z: p.z, yaw: p.yaw,
       anim: p.anim, seatId: p.seatId, heldItem: p.heldItem, zone: p.zone,
-      phoneOpen: p.phoneOpen, flashlightOn: p.flashlightOn
+      phoneOpen: p.phoneOpen, flashlightOn: p.flashlightOn, hasCrown: p.hasCrown
     });
   });
 
@@ -240,6 +254,73 @@ io.on('connection', (socket) => {
     const p = worldState.players.get(socket.id);
     addSchoolLog(`${p?.name || 'Someone'} ordered Bisleri 20L Delivery (Vikas dispatched!)`);
     io.emit('bisleri:dispatched', { by: p?.name || 'Student' });
+  });
+
+  // Bus, DJ, PA, Fireworks, Ghost Hunt, Weather, Art Drawing
+  socket.on('bus:update', (b) => {
+    if (!b || worldState.bus.driverId !== socket.id) return;
+    worldState.bus.x = Number(b.x) || 0;
+    worldState.bus.z = Number(b.z) || 0;
+    worldState.bus.yaw = Number(b.yaw) || 0;
+    worldState.bus.headlights = Boolean(b.headlights);
+    socket.broadcast.emit('bus:updated', worldState.bus);
+  });
+
+  socket.on('bus:seat', ({ role, slot }) => {
+    const b = worldState.bus;
+    if (role === 'exit') {
+      if (b.driverId === socket.id) b.driverId = null;
+      b.passengers = b.passengers.map((id) => (id === socket.id ? null : id));
+    } else if (role === 'driver' && !b.driverId) {
+      b.driverId = socket.id;
+    } else if (role === 'passenger') {
+      const idx = typeof slot === 'number' ? slot : b.passengers.indexOf(null);
+      if (idx >= 0 && idx < 3 && !b.passengers[idx]) b.passengers[idx] = socket.id;
+    }
+    io.emit('bus:updated', b);
+  });
+
+  socket.on('bus:horn', () => io.emit('bus:horn'));
+
+  socket.on('auditorium:dj', ({ on }) => {
+    worldState.djMode = Boolean(on);
+    io.emit('auditorium:dj', { on: worldState.djMode });
+  });
+
+  socket.on('pa:announce', ({ text }) => {
+    const p = worldState.players.get(socket.id);
+    const msg = String(text || '').trim().slice(0, 140);
+    if (!msg) return;
+    addSchoolLog(`PA Announcement (${p?.name || 'Principal'}): ${msg}`);
+    io.emit('pa:announced', { by: p?.name || 'Principal Office', text: msg });
+  });
+
+  socket.on('fireworks:launch', () => io.emit('fireworks:launched'));
+
+  socket.on('weather:set', ({ mode }) => {
+    if (['clear', 'rain', 'thunder'].includes(mode)) {
+      worldState.weather = mode;
+      io.emit('weather:updated', { mode });
+    }
+  });
+
+  socket.on('ghost:banished', () => {
+    const p = worldState.players.get(socket.id);
+    if (!p) return;
+    worldState.ghostScores[p.name] = (worldState.ghostScores[p.name] || 0) + 10;
+    addSchoolLog(`${p.name} banished a Night Ghost (+10 pts)`);
+    io.emit('ghost:scores', worldState.ghostScores);
+  });
+
+  socket.on('art:draw', (stroke) => {
+    if (!stroke) return;
+    if (stroke.clear) {
+      worldState.artStrokes = [];
+    } else {
+      worldState.artStrokes.push(stroke);
+      if (worldState.artStrokes.length > 250) worldState.artStrokes.shift();
+    }
+    socket.broadcast.emit('art:drawn', stroke);
   });
 
   socket.on('seat:claim', ({ seatId }) => {
@@ -388,6 +469,11 @@ io.on('connection', (socket) => {
         if (worldState.volleyball.teamB[i]?.id === socket.id) { worldState.volleyball.teamB[i] = null; vbChanged = true; }
       }
       if (vbChanged) io.emit('volleyball:updated', worldState.volleyball);
+      if (worldState.bus.driverId === socket.id || worldState.bus.passengers.includes(socket.id)) {
+        if (worldState.bus.driverId === socket.id) worldState.bus.driverId = null;
+        worldState.bus.passengers = worldState.bus.passengers.map((id) => (id === socket.id ? null : id));
+        io.emit('bus:updated', worldState.bus);
+      }
       worldState.players.delete(socket.id);
       io.emit('player:left', { id: socket.id });
       io.emit('visitors:updated', getVisitorPayload());

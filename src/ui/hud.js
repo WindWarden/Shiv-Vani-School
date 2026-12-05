@@ -220,6 +220,9 @@ export class CampusHUD {
       else zone = "Basement — Zone 5: Principal's Vault";
       return { floor: 0, zone, meta, customFloor: 'Underground' };
     }
+    if (pos.y >= 16.0) {
+      return { floor: 3, zone: 'Open Rooftop Terrace', meta: 'Astronomical Telescope, Solar Panels & Courtyard Zipline', customFloor: 'Rooftop (F4)' };
+    }
     const floor = Math.max(0, Math.min(3, Math.floor((pos.y + 0.5) / FLOOR_HEIGHT)));
     for (const r of CAMPUS_ROOMS) {
       if (r.floor !== floor) continue;

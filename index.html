@@ -55,8 +55,12 @@
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
           </button>
           <button id="btn-mute-toggle" class="icon-fab" title="Mute / Unmute Audio">🔊</button>
+          <button id="btn-emote-toggle" class="icon-fab" title="Emote Wheel (B)">💃</button>
+          <button id="btn-plane-toggle" class="icon-fab" title="Throw Paper Plane (G)">✈️</button>
+          <button id="btn-bus-horn" class="icon-fab hidden" title="Bus Horn (H)" style="background:rgba(234,179,8,0.85);color:#0f172a;">📣</button>
           <span id="hud-players" class="pill players-pill">1 Online</span>
           <span id="relic-badge" class="pill hidden" style="background:#d97706;color:#fff;">🏆 1981 Relic</span>
+          <span id="buff-badge" class="pill hidden" style="background:#16a34a;color:#fff;">⚡ Buff</span>
         </div>
         <div id="chat-preview-stack" class="chat-preview-stack"></div>
         <div class="hud-panel location-card">
@@ -93,6 +97,7 @@
             <option value="biolabs">Bio &amp; Bio-Tech (F2)</option>
             <option value="srlib">Senior Library (F2)</option>
             <option value="classrooms_f3">Class XII Wing (F3)</option>
+            <option value="rooftop">Rooftop Terrace (F4)</option>
           </select>
         </div>
       </div>
@@ -117,6 +122,9 @@
         <span><b>M</b> Map</span>
         <span><b>T</b> Chat</span>
         <span><b>L</b> Rooms</span>
+        <span><b>B</b> Emote</span>
+        <span><b>G</b> Plane</span>
+        <span><b>H</b> Horn</span>
       </div>
 
       <!-- ======= MINIMAP WITH MINIMIZE/OPEN BUTTON ======= -->
@@ -160,8 +168,27 @@
                 <button id="app-chat" class="phone-app"><span class="app-ico">💬</span><span>Chat</span></button>
                 <button id="app-contacts" class="phone-app"><span class="app-ico">📞</span><span>Contacts</span></button>
                 <button id="app-flash" class="phone-app"><span class="app-ico">🔦</span><span>Torch (F)</span></button>
+                <button id="app-radar" class="phone-app"><span class="app-ico">📡</span><span>Radar</span></button>
+                <button id="app-weather" class="phone-app"><span class="app-ico">🌦️</span><span>Weather</span></button>
+                <button id="app-fireworks" class="phone-app"><span class="app-ico">🎆</span><span>Fireworks</span></button>
                 <button id="app-gfx" class="phone-app"><span class="app-ico">⚙️</span><span>Graphics</span></button>
               </div>
+            </div>
+            <!-- Ghost Radar App -->
+            <div id="phone-radar" class="phone-view hidden">
+              <div class="gfx-title">Ghost Radar</div>
+              <div style="text-align:center;padding:16px 8px;">
+                <div id="radar-ring" style="width:96px;height:96px;margin:0 auto 12px;border-radius:50%;border:3px solid #22c55e;display:flex;align-items:center;justify-content:center;font-size:28px;background:rgba(15,23,42,0.75);">👻</div>
+                <div id="radar-status" style="font-weight:700;font-size:13px;color:#cbd5e1;">Scanning...</div>
+                <div style="font-size:11px;color:#94a3b8;margin-top:6px;">Shine Flashlight on Ghost for 2s at night to banish (+10 pts)</div>
+              </div>
+            </div>
+            <!-- Weather App -->
+            <div id="phone-weather" class="phone-view hidden">
+              <div class="gfx-title">Campus Weather</div>
+              <button class="weather-btn gfx-btn active" data-weather="clear">☀️ Clear Sky</button>
+              <button class="weather-btn gfx-btn" data-weather="rain">🌧️ Monsoon Rain</button>
+              <button class="weather-btn gfx-btn" data-weather="thunder">⛈️ Thunderstorm</button>
             </div>
             <!-- Contacts App (Bisleri HQ) -->
             <div id="phone-contacts" class="phone-view hidden">
@@ -200,8 +227,13 @@
         </div>
       </div>
 
-      <!-- ======= JUMPSCARE SCREEN FLASH & TRANSITION ======= -->
+      <!-- ======= JUMPSCARE SCREEN FLASH, PA BANNER, EMOTE WHEEL & TRANSITION ======= -->
       <div id="jumpscare-flash" class="hidden"></div>
+      <div id="pa-banner" class="hidden" style="position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:45;background:rgba(15,23,42,0.92);border:2px solid #facc15;color:#fef08a;padding:10px 18px;border-radius:12px;font-weight:700;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,0.45);max-width:90vw;text-align:center;">
+        <span id="pa-banner-text">📢 Announcement</span>
+      </div>
+      <div id="emote-wheel" class="hidden" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:50;background:rgba(15,23,42,0.94);border:2px solid #38bdf8;border-radius:18px;padding:14px;display:grid;grid-template-columns:repeat(3,minmax(88px,1fr));gap:8px;box-shadow:0 12px 32px rgba(0,0,0,0.6);">
+      </div>
       <div id="transition-overlay" class="hidden">Crawling into the dark...</div>
 
       <!-- ======= INTERACTION MODAL ======= -->

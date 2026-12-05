@@ -72,7 +72,13 @@ export class NightHorrorSystem {
     this.wpIdx = 0;
     this.ghostActive = false;
     this.ghostPos = new THREE.Vector3(-15.5, 4.2, -13.5);
+    this.banishTimer = 0;
     this.flashOverlay = document.getElementById('jumpscare-flash');
+  }
+
+  getNearestGhostDistance(playerPos) {
+    if (!this.ghostActive || !playerPos) return 999;
+    return this.ghostPos.distanceTo(playerPos);
   }
 
   getActiveGhosts() {
@@ -165,17 +171,28 @@ export class NightHorrorSystem {
       }
     }
 
-    // Recoil if player shines flashlight directly on it from close range
-    if (flashlightOn && pDist < 10 && pDy < 2.5) {
+    // Shine flashlight on ghost for ~1.8s to banish it (+10 Ghost Hunter pts)
+    if (flashlightOn && pDist < 12 && pDy < 2.8) {
       const fx = -Math.sin(playerYaw);
       const fz = -Math.cos(playerYaw);
       const dot = ((this.ghostPos.x - playerPos.x) / Math.max(0.01, pDist)) * fx +
                   ((this.ghostPos.z - playerPos.z) / Math.max(0.01, pDist)) * fz;
-      if (dot > 0.85) {
-        this.wpIdx = (this.wpIdx + 2) % this.waypoints.length;
-        const next = this.waypoints[this.wpIdx];
-        this.ghostPos.set(next.x, next.y, next.z);
+      if (dot > 0.78) {
+        this.banishTimer += dt;
+        if (this.banishTimer >= 1.8) {
+          const banishedPos = this.ghostPos.clone();
+          this.banishTimer = 0;
+          this.wpIdx = (this.wpIdx + 3) % this.waypoints.length;
+          const next = this.waypoints[this.wpIdx];
+          this.ghostPos.set(next.x, next.y, next.z);
+          return { banishedPos };
+        }
+      } else {
+        this.banishTimer = Math.max(0, this.banishTimer - dt * 0.8);
       }
+    } else {
+      this.banishTimer = Math.max(0, this.banishTimer - dt * 0.8);
     }
+    return null;
   }
 }

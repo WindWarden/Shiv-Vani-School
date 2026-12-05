@@ -23,6 +23,11 @@ import { InGamePhone } from './ui/phoneApp.js';
 import { SmartboardOS } from './ui/smartboardOs.js';
 import { ReceptionPC } from './ui/receptionPc.js';
 import { BisleriDeliverySystem } from './systems/bisleriDelivery.js';
+import { ParticlePool } from './systems/particlePool.js';
+import { BusSystem } from './systems/busSystem.js';
+import { RooftopSystem } from './systems/rooftopSystem.js';
+import { WeatherSystem } from './systems/weatherSystem.js';
+import { SandboxActivities, EMOTE_LIST } from './systems/sandboxActivities.js';
 
 const isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || window.innerWidth < 768;
 
@@ -253,6 +258,14 @@ const mp = new MultiplayerClient({
     }
     basketball.applyServerUpdate(snap.basketball);
     volleyball.applyServerUpdate(snap.volleyball);
+    if (snap.bus) busSystem.applyRemoteState(snap.bus);
+    if (snap.djMode !== undefined) sandbox.setDjMode(snap.djMode);
+    if (snap.weather) {
+      weatherSystem.setMode(snap.weather);
+      phone.setWeatherActive(snap.weather);
+    }
+    if (snap.ghostScores) stageBoard.updateGhostScores(snap.ghostScores);
+    if (snap.artStrokes) sandbox.applyArtStrokes(snap.artStrokes);
   },
   onPlayerJoined: (p) => {
     if (p.id !== mp.selfId) remoteP.add(p);
@@ -272,6 +285,20 @@ const mp = new MultiplayerClient({
   onSeatDenied: () => hud?.addChatMsg({ system: true, text: 'Seat already occupied!' }),
   onBasketballUpdated: (d) => basketball.applyServerUpdate(d),
   onVolleyballUpdated: (d) => volleyball.applyServerUpdate(d),
+  onBusUpdated: (b) => busSystem.applyRemoteState(b),
+  onBusHorn: () => audio.playBusHorn(),
+  onDjMode: ({ on }) => sandbox.setDjMode(on),
+  onPaAnnounced: ({ speaker, text }) => sandbox.showPaAnnouncement(speaker, text),
+  onFireworksLaunched: ({ x, y, z }) => {
+    audio.playFireworkPop();
+    particlePool.burstFirework(new THREE.Vector3(x, y, z));
+  },
+  onWeatherUpdated: ({ mode }) => {
+    weatherSystem.setMode(mode);
+    phone.setWeatherActive(mode);
+  },
+  onGhostScores: (scores) => stageBoard.updateGhostScores(scores),
+  onArtDrawn: (st) => sandbox.drawArtStroke(st, true),
   onChatMessage: (m) => {
     hud?.addChatMsg(m);
     if (!m.system && m.text) {
@@ -292,6 +319,11 @@ const volleyball = new VolleyballSystem(scene, physics, matLib, audio, {
   getSelfName: () => localPlayerName
 });
 const stageBoard = new StageVisitorBoard(scene, physics, onInteractModal);
+const particlePool = new ParticlePool(scene);
+const busSystem = new BusSystem(scene, audio, mp);
+const rooftopSystem = new RooftopSystem(scene, camera, audio);
+const weatherSystem = new WeatherSystem(scene, matLib, audio, sunLight);
+const sandbox = new SandboxActivities(scene, physics, audio, particlePool, mp, onInteractModal, () => hud?.closeModal());
 
 // ==================== SEAT SYSTEM ====================
 let seatedSeat = null;
@@ -319,6 +351,42 @@ const seatSystem = new SeatSystem(
 );
 document.getElementById('stand-btn').addEventListener('click', () => seatSystem.stand());
 
+// ==================== EMOTE WHEEL, PAPER PLANE & BUS HORN ====================
+const emoteWheelEl = document.getElementById('emote-wheel');
+const toggleEmoteWheel = (force) => {
+  const show = force !== undefined ? force : emoteWheelEl.classList.contains('hidden');
+  emoteWheelEl.classList.toggle('hidden', !show);
+};
+EMOTE_LIST.forEach((em) => {
+  const btn = document.createElement('button');
+  btn.textContent = em.label;
+  btn.style.cssText = 'padding:10px 8px;border-radius:10px;border:1px solid #475569;background:#1e293b;color:#f8fafc;font-weight:700;font-size:13px;cursor:pointer;';
+  btn.addEventListener('click', () => {
+    sandbox.selectEmote(em.id);
+    toggleEmoteWheel(false);
+  });
+  emoteWheelEl.appendChild(btn);
+});
+
+document.getElementById('btn-emote-toggle')?.addEventListener('click', () => toggleEmoteWheel());
+document.getElementById('btn-plane-toggle')?.addEventListener('click', () => {
+  sandbox.launchPaperPlane(controller.position, controller.yaw, controller.pitch);
+});
+document.getElementById('btn-bus-horn')?.addEventListener('click', () => {
+  if (busSystem.localSeat === 'driver') busSystem.triggerHorn();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (document.activeElement?.tagName === 'INPUT' || controller.paused) return;
+  if (e.code === 'KeyB') {
+    toggleEmoteWheel();
+  } else if (e.code === 'KeyG') {
+    sandbox.launchPaperPlane(controller.position, controller.yaw, controller.pitch);
+  } else if (e.code === 'KeyH' && busSystem.localSeat === 'driver') {
+    busSystem.triggerHorn();
+  }
+});
+
 // ==================== HUD, PHONE & TOUCH CONTROLS ====================
 const touchControls = new TouchControls(document.getElementById('app'), isMobile);
 
@@ -334,6 +402,18 @@ const phone = new InGamePhone(scene, renderer, {
   onCallBisleri: () => {
     bisleriDelivery.triggerDelivery();
     mp.sendBisleriOrder();
+  },
+  onWeatherChange: (mode) => {
+    weatherSystem.setMode(mode);
+    mp.sendWeather(mode);
+  },
+  onLaunchFireworks: () => {
+    const fx = (Math.random() - 0.5) * 14;
+    const fz = (Math.random() - 0.5) * 12;
+    const fy = 10 + Math.random() * 6;
+    audio.playFireworkPop();
+    particlePool.burstFirework(new THREE.Vector3(fx, fy, fz));
+    mp.sendFireworks({ x: fx, y: fy, z: fz });
   },
   onGraphicsChange: (quality) => {
     if (quality === 'low') {
@@ -366,7 +446,17 @@ const controller = new PlayerController(
   () => hud.toggleDirectory(),
   () => {
     if (hud.isModalOpen()) { hud.closeModal(); return; }
+    if (rooftopSystem.telescopeActive) { rooftopSystem.toggleTelescope(false); return; }
+    if (busSystem.localSeat) { busSystem.exitSeat(controller); return; }
     if (seatedSeat) { seatSystem.stand(); return; }
+    const special = busSystem.getInteractPrompt(controller.position, controller.grounded) ||
+      rooftopSystem.getInteractPrompt(controller.position);
+    if (special) {
+      if (special.type === 'bus_seat') busSystem.enterSeat(special.seat, mp.selfId);
+      else if (special.type === 'telescope') rooftopSystem.toggleTelescope(true);
+      else if (special.type === 'zipline') rooftopSystem.startZipline();
+      return;
+    }
     if (nearestInteractable) {
       if (nearestInteractable.id === 'BASKETBALL' && basketball.carrierId === 'local') {
         student.triggerHitAnim();
@@ -467,11 +557,13 @@ window.addEventListener('orientationchange', () => {
 
 // ==================== MULTIPLAYER DELTA SYNC (15 Hz) ====================
 let lastMoveSend = 0;
-let lastSent = { x: NaN, y: NaN, z: NaN, yaw: NaN, anim: '', heldItem: '', zone: 'school', phoneOpen: false, flashlightOn: false };
+let lastSent = { x: NaN, y: NaN, z: NaN, yaw: NaN, anim: '', heldItem: '', zone: 'school', phoneOpen: false, flashlightOn: false, hasCrown: false };
 
 function maybeBroadcastMove(now) {
   if (!mp.connected || now - lastMoveSend < 66) return;
-  const anim = seatedSeat ? 'sit' : (!controller.grounded ? 'jump' : (controller.isMoving ? (controller.sprinting ? 'sprint' : 'walk') : 'idle'));
+  const anim = (seatedSeat || busSystem.localSeat)
+    ? 'sit'
+    : (!controller.grounded ? 'jump' : (controller.isMoving ? (controller.sprinting ? 'sprint' : 'walk') : (sandbox.activeEmote || 'idle')));
   const yaw = controller.firstPerson ? controller.yaw : student.mesh.rotation.y;
   const heldItem = basketball.carrierId === 'local' ? 'basketball' : 'none';
 
@@ -484,11 +576,12 @@ function maybeBroadcastMove(now) {
     heldItem !== lastSent.heldItem ||
     currentZone !== lastSent.zone ||
     phone.isOpen !== lastSent.phoneOpen ||
-    flashlightOn !== lastSent.flashlightOn;
+    flashlightOn !== lastSent.flashlightOn ||
+    sandbox.hasCrown !== lastSent.hasCrown;
 
   if (!changed) return;
   lastMoveSend = now;
-  lastSent = { x: controller.position.x, y: controller.position.y, z: controller.position.z, yaw, anim, heldItem, zone: currentZone, phoneOpen: phone.isOpen, flashlightOn };
+  lastSent = { x: controller.position.x, y: controller.position.y, z: controller.position.z, yaw, anim, heldItem, zone: currentZone, phoneOpen: phone.isOpen, flashlightOn, hasCrown: sandbox.hasCrown };
   mp.sendMove(lastSent);
 }
 
@@ -514,8 +607,17 @@ function animate(now) {
     controller.pitch = Math.max(-1.1, Math.min(0.85, controller.pitch + lookDelta.dPitch));
     if (touchControls.consumeButton('jump')) controller.requestJump = true;
     if (touchControls.consumeButton('interact')) {
-      if (seatedSeat) seatSystem.stand();
-      else if (nearestInteractable) nearestInteractable.onInteract();
+      if (rooftopSystem.telescopeActive) rooftopSystem.toggleTelescope(false);
+      else if (busSystem.localSeat) busSystem.exitSeat(controller);
+      else if (seatedSeat) seatSystem.stand();
+      else {
+        const sp = busSystem.getInteractPrompt(controller.position, controller.grounded) ||
+          rooftopSystem.getInteractPrompt(controller.position);
+        if (sp?.type === 'bus_seat') busSystem.enterSeat(sp.seat, mp.selfId);
+        else if (sp?.type === 'telescope') rooftopSystem.toggleTelescope(true);
+        else if (sp?.type === 'zipline') rooftopSystem.startZipline();
+        else if (nearestInteractable) nearestInteractable.onInteract();
+      }
     }
     if (touchControls.consumeButton('cam')) {
       controller.firstPerson = !controller.firstPerson;
@@ -525,11 +627,30 @@ function animate(now) {
 
   const blockingModal = hud.isModalOpen() || volleyball.isTeamModalOpen() || smartboardOS.isOpen || receptionPC.isOpen || !joinOverlay.classList.contains('hidden');
   controller.paused = blockingModal;
+  controller.skipMove = Boolean(busSystem.localSeat || rooftopSystem.ziplineProgress >= 0);
+  controller.speedMultiplier = sandbox.speedBuff;
+  controller.jumpMultiplier = sandbox.jumpBuff;
+  controller.emoteOverride = sandbox.activeEmote;
+
   if (!seatedSeat) {
     controller.update(dt);
+    if (controller.isMoving || !controller.grounded) sandbox.activeEmote = null;
   } else {
     student.animate(dt, 0, 'sit');
   }
+
+  // Bus driving / passenger seat sync & horn button visibility
+  const busMoveInput = {
+    move: {
+      x: (controller.keys['KeyD'] || controller.keys['ArrowRight'] ? 1 : 0) - (controller.keys['KeyA'] || controller.keys['ArrowLeft'] ? 1 : 0) + (controller.touchMove ? controller.touchMove.x : 0),
+      z: (controller.keys['KeyS'] || controller.keys['ArrowDown'] ? 1 : 0) - (controller.keys['KeyW'] || controller.keys['ArrowUp'] ? 1 : 0) + (controller.touchMove ? controller.touchMove.y : 0)
+    }
+  };
+  busSystem.tick(dt, busMoveInput, controller, dayNight.nightFactor);
+  document.getElementById('btn-bus-horn')?.classList.toggle('hidden', busSystem.localSeat !== 'driver');
+
+  // Rooftop Telescope & Zipline
+  rooftopSystem.tick(dt, controller);
 
   // Safety floor catch in Underground Horror Map
   if (currentZone === 'underground' && undergroundLevel && controller.position.y < -25) {
@@ -562,7 +683,13 @@ function animate(now) {
   dayNight.update(Date.now());
   if (currentZone === 'school') {
     updateRoomLights(controller.position, dayNight.nightFactor);
-    nightHorror.update(dt, timeSec, dayNight.nightFactor, controller.position, controller.yaw, flashlightOn);
+    const banishRes = nightHorror.update(dt, timeSec, dayNight.nightFactor, controller.position, controller.yaw, flashlightOn);
+    if (banishRes?.banishedPos) {
+      particlePool.burstGhostBanish(banishRes.banishedPos);
+      audio.playHoopScore();
+      mp.sendGhostBanished();
+      sandbox.showPaAnnouncement('GHOST BANISHED!', '+10 Ghost Hunter Points awarded!');
+    }
     volleyball.tick(dt);
     bisleriDelivery.tick(dt);
     updateFans(timeSec);
@@ -570,6 +697,24 @@ function animate(now) {
     updateCctvLeds(timeSec);
   } else if (undergroundLevel) {
     undergroundLevel.tick(dt, timeSec, controller.position);
+  }
+
+  weatherSystem.tick(dt, controller.position, currentZone === 'underground');
+  if (weatherSystem.lightningFlash > 0) {
+    sunLight.intensity += weatherSystem.lightningFlash * 3.8;
+  }
+  particlePool.tick(dt);
+  sandbox.tick(dt, timeSec, controller.position, currentZone, student);
+  phone.updateRadar(nightHorror.getNearestGhostDistance(controller.position), dayNight.nightFactor > 0.45);
+
+  const buffBadge = document.getElementById('buff-badge');
+  if (buffBadge) {
+    if (sandbox.buffTimer > 0) {
+      buffBadge.textContent = `${sandbox.buffLabel} (${Math.ceil(sandbox.buffTimer)}s)`;
+      buffBadge.classList.remove('hidden');
+    } else {
+      buffBadge.classList.add('hidden');
+    }
   }
 
   // Surface-aware footsteps, landing thud, corridor echo & night horror drone
@@ -596,7 +741,9 @@ function animate(now) {
   remoteP.tick(dt, currentZone);
   maybeBroadcastMove(now);
 
-  nearestInteractable = seatedSeat ? null : controller.physics.findNearestInteractable(controller.position);
+  const specialPrompt = busSystem.getInteractPrompt(controller.position, controller.grounded) ||
+    rooftopSystem.getInteractPrompt(controller.position);
+  nearestInteractable = seatedSeat ? null : (specialPrompt ? { id: specialPrompt.type, label: specialPrompt.label } : controller.physics.findNearestInteractable(controller.position));
   touchControls.highlightInteract(!!nearestInteractable);
 
   hud.update(controller.position, controller.yaw, controller.firstPerson, nearestInteractable, currentFps, remoteP.players, nightHorror.getActiveGhosts());

@@ -44,15 +44,19 @@ function buildSwitchbackStaircase(parent, bounds, matLib, physics, isRedTower) {
   const wallMat = isRedTower ? matLib.terracotta : matLib.whiteConcrete;
 
   // Tower outer enclosure walls with openings on floor corridors
+  const towerH = isRedTower ? FLOOR_HEIGHT * 4 + 3.0 : FLOOR_HEIGHT * 4 + 1.4;
   if (isRedTower) {
     // Tall red-terracotta staircase tower walls (South, East, and partial North/West)
-    addBox(parent, 0.24, FLOOR_HEIGHT * 4 + 1.4, d, x2 - 0.12, FLOOR_HEIGHT * 2 + 0.7, (z1 + z2) * 0.5, wallMat);
-    addBox(parent, w, FLOOR_HEIGHT * 4 + 1.4, 0.24, (x1 + x2) * 0.5, FLOOR_HEIGHT * 2 + 0.7, z2 - 0.12, wallMat);
-    physics.addBoxCollider(x2 - 0.25, 0, z1, x2 + 0.05, FLOOR_HEIGHT * 4 + 1, z2);
-    physics.addBoxCollider(x1, 0, z2 - 0.25, x2, FLOOR_HEIGHT * 4 + 1, z2 + 0.05);
+    addBox(parent, 0.24, towerH, d, x2 - 0.12, towerH * 0.5, (z1 + z2) * 0.5, wallMat);
+    addBox(parent, w, towerH, 0.24, (x1 + x2) * 0.5, towerH * 0.5, z2 - 0.12, wallMat);
+    physics.addBoxCollider(x2 - 0.25, 0, z1, x2 + 0.05, towerH, z2);
+    physics.addBoxCollider(x1, 0, z2 - 0.25, x2, towerH, z2 + 0.05);
 
-    // Courtyard-facing red facade columns & glass landing windows on floors 1-3 (leave X: x1..x1+1.8 open at z1 for balcony access!)
-    addBox(parent, 0.45, FLOOR_HEIGHT * 4 + 1.4, 0.45, x2 - 0.22, FLOOR_HEIGHT * 2 + 0.7, z1 + 0.22, wallMat);
+    // Rooftop stairhead cap over red tower so rain/night looks enclosed
+    addBox(parent, w + 0.3, 0.24, d + 0.3, (x1 + x2) * 0.5, towerH, (z1 + z2) * 0.5, matLib.terracotta);
+
+    // Courtyard-facing red facade columns & glass landing windows on floors 1-4 (leave X: x1..x1+1.8 open at z1 for balcony access!)
+    addBox(parent, 0.45, towerH, 0.45, x2 - 0.22, towerH * 0.5, z1 + 0.22, wallMat);
     // White trim bands on tower
     for (let f = 1; f <= 4; f++) {
       const bandY = f * FLOOR_HEIGHT;
@@ -62,10 +66,10 @@ function buildSwitchbackStaircase(parent, bounds, matLib, physics, isRedTower) {
         addBox(parent, w - 2.3, 1.8, 0.08, x1 + 1.8 + (w - 2.1) * 0.5, bandY - 1.6, z1 + 0.12, matLib.blueGlass);
       }
     }
-    physics.addBoxCollider(x1 + 1.85, 0, z1 - 0.1, x2, FLOOR_HEIGHT * 4, z1 + 0.25);
+    physics.addBoxCollider(x1 + 1.85, 0, z1 - 0.1, x2, towerH, z1 + 0.25);
   }
 
-  // Internal landings and switchback flights for floors 0 -> 1 -> 2 -> 3
+  // Internal landings and switchback flights (Red tower goes up to Floor 4 / Rooftop Terrace Y=16.8)
   const landW = 1.8;
   const midX = x2 - 1.45;
   const flightLen = midX - (x1 + landW);
@@ -75,9 +79,12 @@ function buildSwitchbackStaircase(parent, bounds, matLib, physics, isRedTower) {
   const flightZ3 = zMid + 0.15;
   const flightZ4 = z2 - 0.45;
 
-  for (let f = 0; f < 4; f++) {
-    const fy = FLOOR_Y[f];
-    // West Floor Landing (connects to corridors & F3 Auditorium exit!)
+  const numLandings = isRedTower ? 5 : 4;
+  const numFlights = isRedTower ? 4 : 3;
+
+  for (let f = 0; f < numLandings; f++) {
+    const fy = f * FLOOR_HEIGHT;
+    // West Floor Landing (connects to corridors, F3 Auditorium & Rooftop Terrace!)
     if (f > 0) {
       addBox(parent, landW, SLAB_THICKNESS, d, x1 + landW * 0.5, fy - SLAB_THICKNESS * 0.5, zMid, matLib.whiteConcrete);
       physics.addFloorSlab(x1 - 0.2, z1 - 0.2, x1 + landW + 0.2, z2 + 0.2, fy);
@@ -87,7 +94,7 @@ function buildSwitchbackStaircase(parent, bounds, matLib, physics, isRedTower) {
       physics.addFloorSlab(x1 - 0.2, z1 - 0.2, x2 + 0.2, z2 + 0.2, 0);
     }
 
-    if (f < 3) {
+    if (f < numFlights) {
       const midY = fy + FLOOR_HEIGHT * 0.5;
       // Mid-Landing on East side + steel post
       addBox(parent, x2 - midX, SLAB_THICKNESS, d - 0.4, (midX + x2) * 0.5, midY - SLAB_THICKNESS * 0.5, zMid, matLib.stairStep);
@@ -170,17 +177,36 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
     registerWalkableWings(fy, f === 3);
   }
 
-  // Roof Slab over all 4 wings (Y = 16.8)
+  // Roof Slab / Open Rooftop Terrace over all 4 wings (Y = 16.8)
   const roofY = FLOOR_HEIGHT * 4;
-  addBox(group, 64, 0.25, 17, 0, roofY, -20.5, matLib.whiteConcrete);
-  addBox(group, 18, 0.25, 27, -23, roofY, 1.5, matLib.whiteConcrete);
-  addBox(group, 18, 0.25, 27, 23, roofY, 1.5, matLib.whiteConcrete);
-  addBox(group, 64, 0.25, 17, 0, roofY, 20.5, matLib.whiteConcrete);
-  // Roof parapet around courtyard
-  addBox(group, 29, 0.7, 0.25, 0, roofY + 0.35, -12.1, matLib.whiteConcrete);
-  addBox(group, 0.25, 0.7, 25, -14.1, roofY + 0.35, 0, matLib.whiteConcrete);
-  addBox(group, 0.25, 0.7, 25, 14.1, roofY + 0.35, 0, matLib.whiteConcrete);
-  addBox(group, 29, 0.7, 0.25, 0, roofY + 0.35, 12.1, matLib.terracottaSolid);
+  addBox(group, 64, 0.25, 17, 0, roofY - 0.125, -20.5, matLib.whiteConcrete);
+  addBox(group, 18, 0.25, 27, -23, roofY - 0.125, 1.5, matLib.whiteConcrete);
+  addBox(group, 18, 0.25, 27, 23, roofY - 0.125, 1.5, matLib.whiteConcrete);
+  addBox(group, 64, 0.25, 17, 0, roofY - 0.125, 20.5, matLib.whiteConcrete);
+  physics.addFloorSlab(-32, -29, 32, -12, roofY);
+  physics.addFloorSlab(-32, -12, -14, 15, roofY);
+  physics.addFloorSlab(14, -12, 32, 15, roofY);
+  physics.addFloorSlab(-32, 12, 32, 29, roofY);
+
+  // Roof parapet around courtyard & outer perimeter (walkable Rooftop Terrace)
+  addBox(group, 29, 0.9, 0.25, 0, roofY + 0.45, -12.1, matLib.whiteConcrete);
+  addBox(group, 0.25, 0.9, 25, -14.1, roofY + 0.45, 0, matLib.whiteConcrete);
+  addBox(group, 0.25, 0.9, 25, 14.1, roofY + 0.45, 0, matLib.whiteConcrete);
+  addBox(group, 29, 0.9, 0.25, 0, roofY + 0.45, 12.1, matLib.terracottaSolid);
+  physics.addBoxCollider(-14.3, roofY, -12.3, 14.3, roofY + 1.4, -11.9);
+  physics.addBoxCollider(-14.3, roofY, -12.3, -13.9, roofY + 1.4, 12.3);
+  physics.addBoxCollider(13.9, roofY, -12.3, 14.3, roofY + 1.4, 12.3);
+  physics.addBoxCollider(-14.3, roofY, 11.9, 14.3, roofY + 1.4, 12.3);
+
+  // Outer perimeter roof parapet walls & colliders
+  addBox(group, 64, 0.9, 0.25, 0, roofY + 0.45, -28.9, matLib.whiteConcrete);
+  addBox(group, 64, 0.9, 0.25, 0, roofY + 0.45, 28.9, matLib.terracottaSolid);
+  addBox(group, 0.25, 0.9, 58, -31.9, roofY + 0.45, 0, matLib.whiteConcrete);
+  addBox(group, 0.25, 0.9, 58, 31.9, roofY + 0.45, 0, matLib.whiteConcrete);
+  physics.addBoxCollider(-32.2, roofY, -29.2, 32.2, roofY + 1.4, -28.7);
+  physics.addBoxCollider(-32.2, roofY, 28.7, 32.2, roofY + 1.4, 29.2);
+  physics.addBoxCollider(-32.2, roofY, -29.2, -31.7, roofY + 1.4, 29.2);
+  physics.addBoxCollider(31.7, roofY, -29.2, 32.2, roofY + 1.4, 29.2);
 
   // 2. White Wing Pillars, Beams & Sleeker Silver Steel Pipe Balcony Railings (InstancedMesh)
   const railHGeo = new THREE.BoxGeometry(1, 0.028, 0.028);

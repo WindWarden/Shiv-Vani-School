@@ -45,6 +45,14 @@ export class MultiplayerClient {
     this.socket.on('visitors:updated', (d) => this.callbacks.onVisitorsUpdated?.(d));
     this.socket.on('school:log', (l) => this.callbacks.onSchoolLog?.(l));
     this.socket.on('bisleri:dispatched', (d) => this.callbacks.onBisleriDispatched?.(d));
+    this.socket.on('bus:updated', (b) => this.callbacks.onBusUpdated?.(b));
+    this.socket.on('bus:horn', () => this.callbacks.onBusHorn?.());
+    this.socket.on('auditorium:dj', (d) => this.callbacks.onDjUpdated?.(d));
+    this.socket.on('pa:announced', (d) => this.callbacks.onPaAnnounced?.(d));
+    this.socket.on('fireworks:launched', () => this.callbacks.onFireworks?.());
+    this.socket.on('weather:updated', (d) => this.callbacks.onWeatherUpdated?.(d));
+    this.socket.on('ghost:scores', (s) => this.callbacks.onGhostScores?.(s));
+    this.socket.on('art:drawn', (s) => this.callbacks.onArtDrawn?.(s));
     this.socket.on('chat:message', (m) => this.callbacks.onChatMessage?.(m));
     this.socket.on('disconnect', () => { this.connected = false; });
   }
@@ -64,5 +72,14 @@ export class MultiplayerClient {
   sendVolleyballUpdate(vb) { this.emit('volleyball:update', vb); }
   sendVolleyballTeam(act) { this.emit('volleyball:team', act); }
   sendBisleriOrder() { this.emit('bisleri:order'); }
+  sendBusUpdate(b) { this.emit('bus:update', b); }
+  sendBusSeat(role, slot) { this.emit('bus:seat', { role, slot }); }
+  sendBusHorn() { this.emit('bus:horn'); }
+  sendDjMode(on) { this.emit('auditorium:dj', { on }); }
+  sendPaAnnounce(text) { this.emit('pa:announce', { text }); }
+  sendFireworks() { this.emit('fireworks:launch'); }
+  sendWeather(mode) { this.emit('weather:set', { mode }); }
+  sendGhostBanished() { this.emit('ghost:banished'); }
+  sendArtDraw(stroke) { this.emit('art:draw', stroke); }
   sendChat(text) { this.emit('chat:send', { text }); }
 }

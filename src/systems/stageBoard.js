@@ -11,6 +11,7 @@ export class StageVisitorBoard {
   constructor(scene, physics, onOpenModal) {
     this.onOpenModal = onOpenModal;
     this.visitors = { active: [], past: [] };
+    this.ghostScores = [];
 
     this.canvas = document.createElement('canvas');
     this.canvas.width = 512;
@@ -52,6 +53,11 @@ export class StageVisitorBoard {
     this.draw();
   }
 
+  updateGhostScores(scores) {
+    this.ghostScores = Array.isArray(scores) ? scores : [];
+    this.draw();
+  }
+
   draw() {
     const ctx = this.ctx;
     ctx.fillStyle = '#0f172a';
@@ -83,14 +89,28 @@ export class StageVisitorBoard {
     ctx.fillStyle = '#334155';
     ctx.fillRect(254, 58, 2, 240);
 
-    // Right Column: Past Visitors
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 16px Arial';
-    ctx.fillText('RECENT VISITORS:', 270, 74);
+    // Right Column: Ghost Hunters & Past Visitors
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 15px Arial';
+    ctx.fillText('GHOST HUNTERS (TOP):', 270, 74);
     ctx.font = '14px Arial';
-    this.visitors.past.slice(0, 8).forEach((v, i) => {
+    if (this.ghostScores.length) {
+      this.ghostScores.slice(0, 4).forEach((g, i) => {
+        ctx.fillStyle = HOUSE_HEX[g.house] || '#fde047';
+        ctx.fillText(`★ ${g.name}: ${g.score} pts`, 270, 96 + i * 21);
+      });
+    } else {
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText('Shine torch 2s on Ghost!', 270, 96);
+    }
+
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 15px Arial';
+    ctx.fillText('RECENT VISITORS:', 270, 196);
+    ctx.font = '13px Arial';
+    this.visitors.past.slice(0, 4).forEach((v, i) => {
       ctx.fillStyle = '#cbd5e1';
-      ctx.fillText(`${v.name} (${v.time || ''})`, 270, 100 + i * 24);
+      ctx.fillText(`${v.name} (${v.time || ''})`, 270, 218 + i * 21);
     });
 
     this.tex.needsUpdate = true;
@@ -109,10 +129,16 @@ export class StageVisitorBoard {
           .join('')
       : '<li>No past visitors recorded yet</li>';
 
+    const ghostHtml = this.ghostScores.length
+      ? this.ghostScores
+          .map((g, i) => `<li><b>#${i + 1} ${g.name}</b> — ${g.score} pts</li>`)
+          .join('')
+      : '<li>No ghosts banished yet — shine Flashlight on the Night Ghost for 2 seconds!</li>';
+
     this.onOpenModal({
-      tag: 'STAGE VISITOR LOG',
-      title: `Active Players (${this.visitors.active.length}) & Past Visitors`,
-      body: `<div style="margin-bottom:10px;"><b>Currently Online:</b><br/>${activeHtml}</div><div><b>Recent Campus Visitors (Last ${this.visitors.past.length}):</b><ul style="margin-top:4px;max-height:200px;overflow-y:auto;">${pastHtml}</ul></div>`
+      tag: 'STAGE VISITOR & GHOST HUNTER BOARD',
+      title: `Active Players (${this.visitors.active.length}) & Leaderboard`,
+      body: `<div style="margin-bottom:10px;"><b>Currently Online:</b><br/>${activeHtml}</div><div style="margin-bottom:10px;"><b>👻 Ghost Hunter Leaderboard:</b><ul style="margin-top:4px;">${ghostHtml}</ul></div><div><b>Recent Campus Visitors (Last ${this.visitors.past.length}):</b><ul style="margin-top:4px;max-height:150px;overflow-y:auto;">${pastHtml}</ul></div>`
     });
   }
 }
