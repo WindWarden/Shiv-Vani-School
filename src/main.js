@@ -351,7 +351,7 @@ const rooftopSystem = new RooftopSystem(scene, camera, audio);
 const weatherSystem = new WeatherSystem(scene, matLib, audio, sunLight);
 const sandbox = new SandboxActivities(scene, physics, audio, particlePool, mp, onInteractModal, () => hud?.closeModal());
 const highlights = new HighlightFeatures(scene, physics, audio, particlePool, mp, onInteractModal, () => hud?.closeModal());
-const livingSchool = new LivingSchoolSystem(scene, audio, busSystem, (title, msg) => sandbox.showPaAnnouncement(title, msg));
+const livingSchool = new LivingSchoolSystem(scene, audio, busSystem, (title, msg) => sandbox.showPaAnnouncement(title, msg), physics);
 const gameModes = new GameModesSystem(mp, audio, onInteractModal, () => hud?.closeModal());
 highlights.onAlarmTriggered = () => livingSchool.alertPtSir();
 

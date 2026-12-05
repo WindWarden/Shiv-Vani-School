@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CAMPUS_ROOMS, FLOOR_Y, getDoorPosition } from './campusData.js';
 
 const SHARED_GEO = {
   torso: new THREE.BoxGeometry(0.36, 0.56, 0.2),
@@ -18,36 +19,114 @@ const CHATTER_LINES = [
   'Bell bajne wali hai!'
 ];
 
-// Precomputed 3D Waypoint Graph (zero per-frame navmesh cost)
-const GRAPH_NODES = {
-  gate:       { x: -7.5, y: 0.0, z: 33.5, links: ['breezeway', 'backGate'] },
-  backGate:   { x: -22.0, y: 0.0, z: 33.5, links: ['gate', 'busBay'] },
-  busBay:     { x: -20.5, y: 0.0, z: 8.2, links: ['backGate', 'breezeway'] },
-  breezeway:  { x: -7.5, y: 0.0, z: 21.0, links: ['gate', 'busBay', 'courtyard', 'staffRoom', 'principal'] },
-  staffRoom:  { x: 5.5, y: 0.0, z: 20.5, links: ['breezeway', 'stage'] },
-  principal:  { x: -1.2, y: 0.0, z: 18.2, links: ['breezeway', 'courtyard'] },
-  courtyard:  { x: 0.0, y: 0.0, z: 2.0, links: ['breezeway', 'stage', 'cafeteria', 'washroom', 'corridorF0'] },
-  stage:      { x: 7.5, y: 0.95, z: 12.0, links: ['courtyard', 'staffRoom', 'stairsF0'] },
-  cafeteria:  { x: -23.0, y: 0.0, z: 21.5, links: ['courtyard', 'breezeway'] },
-  washroom:   { x: -23.5, y: 0.0, z: -18.5, links: ['corridorF0'] },
-  corridorF0: { x: 0.0, y: 0.0, z: -13.5, links: ['courtyard', 'washroom', 'stairsF0'] },
-  stairsF0:   { x: 15.0, y: 0.0, z: 14.5, links: ['stage', 'corridorF0', 'stairsF1'] },
-  stairsF1:   { x: 15.0, y: 4.2, z: 14.5, links: ['stairsF0', 'corridorF1', 'stairsF2'] },
-  corridorF1: { x: 0.0, y: 4.2, z: -13.5, links: ['stairsF1', 'compLab', 'classF1'] },
-  compLab:    { x: -18.0, y: 4.2, z: -21.0, links: ['corridorF1'] },
-  classF1:    { x: 12.0, y: 4.2, z: -21.0, links: ['corridorF1'] },
-  stairsF2:   { x: 15.0, y: 8.4, z: 14.5, links: ['stairsF1', 'corridorF2', 'stairsF3'] },
-  corridorF2: { x: 0.0, y: 8.4, z: -13.5, links: ['stairsF2', 'chemLab', 'classF2'] },
-  chemLab:    { x: -23.5, y: 8.4, z: -2.0, links: ['corridorF2'] },
-  classF2:    { x: 12.0, y: 8.4, z: -21.0, links: ['corridorF2'] },
-  stairsF3:   { x: 15.0, y: 12.6, z: 14.5, links: ['stairsF2', 'auditorium', 'corridorF3'] },
-  auditorium: { x: 6.0, y: 12.6, z: 20.5, links: ['stairsF3'] },
-  corridorF3: { x: 0.0, y: 12.6, z: -13.5, links: ['stairsF3'] }
-};
+function getFrontDir(doorSide) {
+  if (doorSide === 'S') return { fx: 0, fz: -1, rotY: 0 };
+  if (doorSide === 'N') return { fx: 0, fz: 1, rotY: Math.PI };
+  if (doorSide === 'E') return { fx: -1, fz: 0, rotY: Math.PI * 0.5 };
+  return { fx: 1, fz: 0, rotY: -Math.PI * 0.5 };
+}
 
-function buildNextHopTable() {
+function buildCampusGraph() {
+  const nodes = {
+    gate:      { x: -7.5, y: 0.0, z: 33.5, links: ['breezeway', 'backGate'] },
+    backGate:  { x: -22.0, y: 0.0, z: 33.5, links: ['gate', 'busBay'] },
+    busBay:    { x: -20.5, y: 0.0, z: 8.2, links: ['backGate', 'breezeway'] },
+    breezeway: { x: -7.5, y: 0.0, z: 21.0, links: ['gate', 'busBay', 'courtyard', 'staffRoom', 'principal'] },
+    staffRoom: { x: 5.5, y: 0.0, z: 20.5, links: ['breezeway', 'corS_0'] },
+    principal: { x: -1.2, y: 0.0, z: 18.2, links: ['breezeway', 'courtyard'] },
+    courtyard: { x: 0.0, y: 0.0, z: 2.0, links: ['breezeway', 'stage', 'cafeteria', 'corN_0', 'corW_0', 'corE_0'] },
+    stage:     { x: 7.5, y: 0.95, z: 12.0, links: ['courtyard', 'corS_0'] },
+    cafeteria: { x: -23.0, y: 0.0, z: 21.5, links: ['courtyard', 'corW_0'] },
+    washroom:  { x: -23.5, y: 0.0, z: -18.5, links: ['corN_0'] },
+    auditorium:{ x: 6.0, y: 12.6, z: 20.5, links: ['corS_3', 'stLand_3'] }
+  };
+
+  // Floor corridors & Red Corner Staircase Tower landings (F0..F3)
+  for (let f = 0; f < 4; f++) {
+    const fy = FLOOR_Y[f];
+    nodes[`corN_${f}`]   = { x: 0.0, y: fy, z: -13.5, links: [`corW_${f}`, `corE_${f}`] };
+    nodes[`corW_${f}`]   = { x: -15.5, y: fy, z: 0.0, links: [`corN_${f}`, `corS_${f}`] };
+    nodes[`corE_${f}`]   = { x: 15.5, y: fy, z: 0.0, links: [`corN_${f}`, `corS_${f}`, `stLand_${f}`] };
+    nodes[`corS_${f}`]   = { x: 0.0, y: fy, z: 13.5, links: [`corW_${f}`, `corE_${f}`, `stLand_${f}`] };
+    nodes[`stLand_${f}`] = { x: 14.9, y: fy, z: 13.15, links: [`corE_${f}`, `corS_${f}`] };
+  }
+  nodes.corN_0.links.push('courtyard', 'washroom');
+  nodes.corW_0.links.push('courtyard', 'cafeteria');
+  nodes.corE_0.links.push('courtyard');
+  nodes.corS_0.links.push('staffRoom', 'stage');
+  nodes.corS_3.links.push('auditorium');
+  nodes.stLand_3.links.push('auditorium');
+
+  // Strict grounded switchback stair flights inside Red Corner Staircase Tower (no vertical air-lerp!)
+  for (let f = 0; f < 3; f++) {
+    const fy = FLOOR_Y[f];
+    const bot = `stBot_${f}`;
+    const mid = `stMid_${f}`;
+    const top = `stTop_${f}`;
+    nodes[bot] = { x: 15.8, y: fy, z: 13.15, links: [`stLand_${f}`, mid] };
+    nodes[mid] = { x: 19.0, y: fy + 2.1, z: 14.5, links: [bot, top] };
+    nodes[top] = { x: 15.8, y: fy + 4.2, z: 15.85, links: [mid, `stLand_${f + 1}`] };
+    nodes[`stLand_${f}`].links.push(bot);
+    nodes[`stLand_${f + 1}`].links.push(top);
+  }
+
+  // Pick 12 evenly distributed classrooms/labs across F0..F3 (3 per floor)
+  const selectedRooms = [];
+  for (let f = 0; f < 4; f++) {
+    const floorRooms = CAMPUS_ROOMS.filter(
+      (r) => r.floor === f && (r.category === 'classroom' || r.labType === 'computers' || r.labType === 'chemistry')
+    );
+    const step = Math.max(1, Math.floor(floorRooms.length / 3));
+    for (let k = 0; k < 3 && k * step < floorRooms.length; k++) {
+      selectedRooms.push(floorRooms[k * step]);
+    }
+  }
+
+  const roomMeta = {};
+  for (const r of selectedRooms) {
+    const fy = FLOOR_Y[r.floor];
+    const dp = getDoorPosition(r);
+    const fd = getFrontDir(r.doorSide);
+    const cx = (r.bounds.x1 + r.bounds.x2) * 0.5;
+    const cz = (r.bounds.z1 + r.bounds.z2) * 0.5;
+    const rw = r.bounds.x2 - r.bounds.x1;
+    const rd = r.bounds.z2 - r.bounds.z1;
+
+    // Outside door corridor node
+    const outX = dp.x + (r.doorSide === 'W' ? -1.4 : (r.doorSide === 'E' ? 1.4 : 0));
+    const outZ = dp.z + (r.doorSide === 'N' ? -1.4 : (r.doorSide === 'S' ? 1.4 : 0));
+
+    // Nearest floor corridor spine
+    let corNode = `corN_${r.floor}`;
+    let bestD = Infinity;
+    for (const cname of [`corN_${r.floor}`, `corW_${r.floor}`, `corE_${r.floor}`, `corS_${r.floor}`]) {
+      const cn = nodes[cname];
+      const d = Math.hypot(cn.x - outX, cn.z - outZ);
+      if (d < bestD) { bestD = d; corNode = cname; }
+    }
+
+    const doorKey = `door_${r.id}`;
+    const inKey = `in_${r.id}`;
+    nodes[doorKey] = { x: outX, y: fy, z: outZ, links: [corNode, inKey] };
+    nodes[corNode].links.push(doorKey);
+
+    // Podium position in front of Tata ClassEdge Smartboard
+    const podX = cx + fd.fx * (rw * 0.25);
+    const podZ = cz + fd.fz * (rd * 0.28);
+    nodes[inKey] = { x: cx, y: fy, z: cz, links: [doorKey] };
+
+    roomMeta[r.id] = {
+      room: r,
+      doorKey,
+      inKey,
+      podium: { x: podX, y: fy, z: podZ, yaw: fd.rotY + Math.PI },
+      seatPos: { x: cx - 0.35, y: fy, z: cz - fd.fz * 0.45, yaw: fd.rotY }
+    };
+  }
+
+  // Precompute BFS NEXT_HOP table once
   const nextHop = {};
-  const keys = Object.keys(GRAPH_NODES);
+  const keys = Object.keys(nodes);
   for (const dst of keys) {
     nextHop[dst] = {};
     const q = [dst];
@@ -55,7 +134,7 @@ function buildNextHopTable() {
     nextHop[dst][dst] = dst;
     while (q.length) {
       const cur = q.shift();
-      for (const nb of GRAPH_NODES[cur].links) {
+      for (const nb of nodes[cur].links) {
         if (!visited.has(nb)) {
           visited.add(nb);
           nextHop[dst][nb] = cur;
@@ -64,9 +143,9 @@ function buildNextHopTable() {
       }
     }
   }
-  return nextHop;
+
+  return { nodes, nextHop, roomMeta, roomIds: Object.keys(roomMeta) };
 }
-const NEXT_HOP = buildNextHopTable();
 
 function makeLightweightNpc(shirtColor, pantsColor, withBackpack = false) {
   const g = new THREE.Group();
@@ -74,6 +153,7 @@ function makeLightweightNpc(shirtColor, pantsColor, withBackpack = false) {
   const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.8 });
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xe2a87e, roughness: 0.7 });
 
+  const body = new THREE.Group();
   const legL = new THREE.Mesh(SHARED_GEO.leg, pantsMat);
   legL.position.set(-0.09, 0.28, 0);
   const legR = new THREE.Mesh(SHARED_GEO.leg, pantsMat);
@@ -87,14 +167,15 @@ function makeLightweightNpc(shirtColor, pantsColor, withBackpack = false) {
   const head = new THREE.Mesh(SHARED_GEO.head, skinMat);
   head.position.y = 1.3;
 
-  g.add(legL, legR, armL, armR, torso, head);
+  body.add(legL, legR, armL, armR, torso, head);
   let pack = null;
   if (withBackpack) {
     pack = new THREE.Mesh(SHARED_GEO.pack, new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 }));
     pack.position.set(0, 0.86, -0.16);
-    g.add(pack);
+    body.add(pack);
   }
-  return { root: g, legL, legR, armL, armR, pack };
+  g.add(body);
+  return { root: g, body, legL, legR, armL, armR, pack };
 }
 
 function makeBubbleSprite() {
@@ -111,15 +192,17 @@ function makeBubbleSprite() {
 }
 
 export class LivingSchoolSystem {
-  constructor(scene, audio, busSystem = null, onPaBanner = null) {
+  constructor(scene, audio, busSystem = null, onPaBanner = null, physics = null) {
     this.scene = scene;
     this.audio = audio;
     this.busSystem = busSystem;
     this.onPaBanner = onPaBanner;
+    this.physics = physics;
 
     this.root = new THREE.Group();
     scene.add(this.root);
 
+    this.graph = buildCampusGraph();
     this.students = [];
     this.teachers = [];
     this.parents = [];
@@ -131,47 +214,117 @@ export class LivingSchoolSystem {
     this._lastPhaseKey = '';
     this._chatterTimer = 3.0;
     this._fightCooldown = 25;
-    this._fightState = null; // { a, b, stage: 'argue'|'walk'|'scuffle'|'busted'|'detention', timer }
+    this._fightState = null;
 
     this._initPool();
+    this._initSeatedInstancedStudents();
+  }
+
+  _initSeatedInstancedStudents() {
+    // Populate ALL 65 classrooms with seated students using 3 InstancedMesh draw calls (zero mobile lag)
+    const seats = [];
+    for (const room of CAMPUS_ROOMS) {
+      if (room.category !== 'classroom') continue;
+      const fy = FLOOR_Y[room.floor];
+      const cx = (room.bounds.x1 + room.bounds.x2) * 0.5;
+      const cz = (room.bounds.z1 + room.bounds.z2) * 0.5;
+      const spanX = (room.bounds.x2 - room.bounds.x1) - 2.0;
+      const spanZ = (room.bounds.z2 - room.bounds.z1) - 2.2;
+      const fd = getFrontDir(room.doorSide);
+
+      for (const r of [-1, 0, 1]) {
+        for (const c of [-1, 1]) {
+          const dx = cx + c * (spanX * 0.33);
+          const dz = cz + r * (spanZ * 0.28) - fd.fz * 0.45;
+          seats.push({ x: dx - 0.25, y: fy + 0.42, z: dz - fd.fz * 0.38, rotY: fd.rotY });
+        }
+      }
+    }
+
+    const count = seats.length;
+    const torsoMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.7 });
+    const headMat = new THREE.MeshStandardMaterial({ color: 0xe2a87e, roughness: 0.7 });
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 });
+
+    const mTorso = new THREE.InstancedMesh(SHARED_GEO.torso, torsoMat, count);
+    const mHead = new THREE.InstancedMesh(SHARED_GEO.head, headMat, count);
+    const mLegs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 0.16, 0.32), legMat, count);
+
+    const dummy = new THREE.Object3D();
+    const houseColors = [new THREE.Color(0xdc2626), new THREE.Color(0x16a34a), new THREE.Color(0x2563eb), new THREE.Color(0xeab308)];
+
+    seats.forEach((s, i) => {
+      dummy.position.set(s.x, s.y + 0.3, s.z);
+      dummy.rotation.set(0, s.rotY, 0);
+      dummy.updateMatrix();
+      mTorso.setMatrixAt(i, dummy.matrix);
+      mTorso.setColorAt(i, houseColors[i % 4]);
+
+      dummy.position.set(s.x, s.y + 0.74, s.z);
+      dummy.updateMatrix();
+      mHead.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(s.x, s.y + 0.04, s.z + Math.cos(s.rotY) * 0.12);
+      dummy.updateMatrix();
+      mLegs.setMatrixAt(i, dummy.matrix);
+    });
+
+    mTorso.instanceMatrix.needsUpdate = true;
+    if (mTorso.instanceColor) mTorso.instanceColor.needsUpdate = true;
+    mHead.instanceMatrix.needsUpdate = true;
+    mLegs.instanceMatrix.needsUpdate = true;
+
+    this._seatedGroup = new THREE.Group();
+    this._seatedGroup.add(mTorso, mHead, mLegs);
+    this._seatedGroup.visible = false;
+    this.root.add(this._seatedGroup);
   }
 
   _initPool() {
-    // 1. 18 Pooled AI Students with Backpacks
+    const nodes = this.graph.nodes;
+    const roomIds = this.graph.roomIds;
     const houseShirts = [0xdc2626, 0x16a34a, 0x2563eb, 0xeab308];
     const startNodes = ['gate', 'backGate', 'busBay', 'courtyard'];
+
+    // 1. 18 Animated AI Students distributed evenly across the 12 classrooms (F0..F3)
     for (let i = 0; i < 18; i++) {
       const npc = makeLightweightNpc(houseShirts[i % 4], 0x334155, true);
       const sn = startNodes[i % startNodes.length];
-      const p = GRAPH_NODES[sn];
-      npc.root.position.set(p.x + ((i % 3) - 1) * 0.9, p.y, p.z + ((i % 2) - 0.5) * 0.9);
+      const p = nodes[sn];
+      npc.root.position.set(p.x + ((i % 3) - 1) * 0.85, p.y, p.z + ((i % 2) - 0.5) * 0.85);
       this.root.add(npc.root);
       this.students.push({
         ...npc,
         curNode: sn,
         targetNode: 'courtyard',
-        offset: { x: ((i % 5) - 2) * 0.85, z: (Math.floor(i / 5) - 1.5) * 0.95 },
-        spd: 1.9 + (i % 4) * 0.25,
+        assignedRoomId: roomIds[i % roomIds.length],
+        offset: { x: ((i % 5) - 2) * 0.65, z: (Math.floor(i / 5) - 1.5) * 0.65 },
+        spd: 2.0 + (i % 4) * 0.22,
         stunTimer: 0,
-        isMonitor: i < 2,
+        isMonitor: i < 4,
         isBusRider: i % 3 === 0,
-        despawned: false
+        despawned: false,
+        pose: 'stand',
+        openedDoorFor: null
       });
     }
 
-    // 2. 4 Pooled Teachers (Diksha Mam, Sneha Mam, 2 Class Teachers)
+    // 2. 4 Animated Teachers (rotate across classrooms & labs)
     const teacherCols = [0x9333ea, 0x0d9488, 0xb45309, 0xbe185d];
     for (let i = 0; i < 4; i++) {
       const t = makeLightweightNpc(teacherCols[i], 0x1e293b, false);
-      const sp = GRAPH_NODES.staffRoom;
+      const sp = nodes.staffRoom;
       t.root.position.set(sp.x + (i - 1.5) * 0.8, sp.y, sp.z);
       this.root.add(t.root);
       this.teachers.push({
         ...t,
         curNode: 'staffRoom',
         targetNode: 'staffRoom',
-        offset: { x: (i - 1.5) * 0.7, z: 0 },
-        spd: 2.2
+        assignedRoomId: roomIds[(i * 3) % roomIds.length],
+        offset: { x: (i - 1.5) * 0.5, z: 0 },
+        spd: 2.35,
+        pose: 'stand',
+        closedDoorFor: null
       });
     }
 
@@ -180,7 +333,7 @@ export class LivingSchoolSystem {
     this.watchman.root.position.set(-10.2, 0, 30.8);
     this.root.add(this.watchman.root);
 
-    // 4. Patrolling PT Sir (Blue Tracksuit)
+    // 4. Patrolling PT Sir
     this.ptSir = makeLightweightNpc(0x1d4ed8, 0x1e293b, false);
     this.ptSir.root.position.set(4, 0, 4);
     this.ptSirPts = [
@@ -192,7 +345,7 @@ export class LivingSchoolSystem {
     this.ptSirWp = 1;
     this.root.add(this.ptSir.root);
 
-    // 5. 5 Dispersal Parents + 4 Parked Parent Vehicles (2 Motorcycles + 2 Cars) along Palam-Dabri Road
+    // 5. 5 Dispersal Parents + 4 Parked Parent Vehicles along Palam-Dabri Road
     const parentCols = [0x475569, 0x0f766e, 0x7c2d12, 0x4338ca, 0x9f1239];
     for (let i = 0; i < 5; i++) {
       const p = makeLightweightNpc(parentCols[i], 0x0f172a, false);
@@ -205,7 +358,6 @@ export class LivingSchoolSystem {
     const carMat1 = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3, metalness: 0.4 });
     const carMat2 = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.35 });
     const bikeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.6 });
-
     for (const [vx, vz, isBike, mat] of [
       [-14.5, 36.2, false, carMat1],
       [2.5, 36.2, false, carMat2],
@@ -213,10 +365,7 @@ export class LivingSchoolSystem {
       [-23.5, 35.6, true, bikeMat]
     ]) {
       const v = new THREE.Group();
-      const body = new THREE.Mesh(
-        isBike ? new THREE.BoxGeometry(0.45, 0.65, 1.5) : new THREE.BoxGeometry(1.8, 0.95, 3.8),
-        mat
-      );
+      const body = new THREE.Mesh(isBike ? new THREE.BoxGeometry(0.45, 0.65, 1.5) : new THREE.BoxGeometry(1.8, 0.95, 3.8), mat);
       body.position.y = isBike ? 0.5 : 0.65;
       body.rotation.y = Math.PI * 0.5;
       v.add(body);
@@ -226,7 +375,7 @@ export class LivingSchoolSystem {
       this.vehicles.push(v);
     }
 
-    // 6. 4 Pooled Floating Speech Bubbles + Washroom Scuffle Dust Cloud
+    // 6. 4 Pooled Speech Bubbles + Scuffle Dust Cloud
     for (let i = 0; i < 4; i++) {
       const b = makeBubbleSprite();
       this.root.add(b.sprite);
@@ -283,31 +432,100 @@ export class LivingSchoolSystem {
     return false;
   }
 
-  _moveNpcAlongGraph(npc, dt, timeSec, animateLimbs) {
-    const nextKey = NEXT_HOP[npc.targetNode]?.[npc.curNode] || npc.targetNode;
-    const wp = GRAPH_NODES[nextKey];
+  _applyPose(npc, timeSec) {
+    if (npc.pose === 'sit') {
+      npc.body.position.y = -0.32;
+      npc.legL.rotation.x = -Math.PI * 0.48;
+      npc.legR.rotation.x = -Math.PI * 0.48;
+      npc.armL.rotation.x = -0.25;
+      npc.armR.rotation.x = -0.25;
+      return;
+    }
+    npc.body.position.y = 0;
+    if (npc.pose === 'teach') {
+      npc.legL.rotation.x = 0;
+      npc.legR.rotation.x = 0;
+      npc.armL.rotation.x = 0.05;
+      npc.armR.rotation.x = -1.25 + Math.sin(timeSec * 4.5) * 0.45;
+      return;
+    }
+    if (npc.pose === 'monitor') {
+      npc.legL.rotation.x = 0;
+      npc.legR.rotation.x = 0;
+      npc.armL.rotation.x = -0.35;
+      npc.armR.rotation.x = -0.35 + Math.sin(timeSec * 3) * 0.15;
+    }
+  }
+
+  _moveNpcAlongGraph(npc, dt, timeSec, animateLimbs, isTeacher = false) {
+    const nodes = this.graph.nodes;
+    const nextKey = this.graph.nextHop[npc.targetNode]?.[npc.curNode] || npc.targetNode;
+    const wp = nodes[nextKey];
     if (!wp) return;
 
-    const tx = wp.x + (nextKey === npc.targetNode ? npc.offset.x : 0);
-    const tz = wp.z + (nextKey === npc.targetNode ? npc.offset.z : 0);
+    // Open classroom door when arriving outside it
+    if (nextKey.startsWith('door_') && npc.openedDoorFor !== nextKey) {
+      const rid = nextKey.slice(5);
+      this.physics?.setDoorOpen(rid, true);
+      npc.openedDoorFor = nextKey;
+    }
+
+    let tx = wp.x;
+    let tz = wp.z;
+    let ty = wp.y;
+    const meta = this.graph.roomMeta[npc.assignedRoomId];
+    if (nextKey === npc.targetNode && nextKey.startsWith('in_') && meta) {
+      if (isTeacher) {
+        tx = meta.podium.x;
+        tz = meta.podium.z;
+      } else {
+        tx = meta.seatPos.x + (npc.offset.x * 0.4);
+        tz = meta.seatPos.z + (npc.offset.z * 0.35);
+      }
+    } else if (nextKey === npc.targetNode) {
+      tx += npc.offset.x;
+      tz += npc.offset.z;
+    }
+
     const dx = tx - npc.root.position.x;
-    const dy = wp.y - npc.root.position.y;
+    const dy = ty - npc.root.position.y;
     const dz = tz - npc.root.position.z;
     const d = Math.hypot(dx, dy, dz);
 
-    if (d < 0.35) {
+    if (d < 0.32) {
       npc.curNode = nextKey;
-      if (animateLimbs) {
-        npc.legL.rotation.x *= 0.7;
-        npc.legR.rotation.x *= 0.7;
+      // Teacher closes door after entering classroom & starts teaching at podium!
+      if (isTeacher && nextKey.startsWith('in_') && meta) {
+        if (npc.closedDoorFor !== meta.room.id) {
+          this.physics?.setDoorOpen(meta.room.id, false);
+          npc.closedDoorFor = meta.room.id;
+        }
+        npc.root.rotation.y = meta.podium.yaw;
+        npc.pose = 'teach';
+      } else if (!isTeacher && nextKey.startsWith('in_') && meta) {
+        npc.root.rotation.y = meta.seatPos.yaw;
+        npc.pose = npc.isMonitor ? 'monitor' : 'sit';
+      } else {
+        npc.pose = 'stand';
       }
+      if (animateLimbs) this._applyPose(npc, timeSec);
       return;
     }
 
+    npc.pose = 'walk';
+    npc.body.position.y = 0;
     const step = Math.min(d, npc.spd * dt);
     npc.root.position.x += (dx / d) * step;
-    npc.root.position.y += (dy / d) * step;
     npc.root.position.z += (dz / d) * step;
+
+    // Grounded Y: clamp to exact floor slab / stair ramp height (zero mid-air floating!)
+    const rawY = npc.root.position.y + (dy / d) * step;
+    if (this.physics && !nextKey.startsWith('st')) {
+      npc.root.position.y = this.physics.getGroundHeight(npc.root.position.x, npc.root.position.z, rawY + 0.35, 0.85);
+    } else {
+      npc.root.position.y = rawY;
+    }
+
     if (Math.hypot(dx, dz) > 0.05) {
       npc.root.rotation.y = Math.atan2(dx, dz);
     }
@@ -322,36 +540,57 @@ export class LivingSchoolSystem {
 
   _onPhaseChanged(sched) {
     const { phaseId, periodNum, inTransition, isAuditoriumAssembly } = sched;
+    const roomIds = this.graph.roomIds;
+
     if (phaseId === 'assembly') {
       const dst = isAuditoriumAssembly ? 'auditorium' : 'stage';
-      this.students.forEach((s) => { s.despawned = false; s.targetNode = dst; });
-      this.teachers.forEach((t) => { t.targetNode = dst; });
+      this.students.forEach((s) => { s.despawned = false; s.openedDoorFor = null; s.targetNode = dst; });
+      this.teachers.forEach((t) => { t.closedDoorFor = null; t.openedDoorFor = null; t.targetNode = dst; });
       this.busSystem?.setAutoDispersal(false);
       this.onPaBanner?.('MORNING ASSEMBLY', isAuditoriumAssembly ? 'Please gather in the Top-Floor Auditorium!' : 'Line up at the Courtyard Assembly Stage!');
     } else if (phaseId === 'period') {
       if (inTransition) {
         this.audio?.playSchoolBell();
-        // Transition: students stroll, Class Monitors stand in front of classes
         this.students.forEach((s, i) => {
           s.despawned = false;
-          s.targetNode = s.isMonitor ? (i === 0 ? 'classF1' : 'classF2') : ['corridorF0', 'corridorF1', 'corridorF2'][i % 3];
+          s.openedDoorFor = null;
+          if (s.isMonitor) {
+            const rid = roomIds[(i + periodNum) % roomIds.length];
+            s.assignedRoomId = rid;
+            s.targetNode = `in_${rid}`;
+          } else {
+            s.targetNode = [`corN_${i % 4}`, `corS_${i % 4}`][i % 2];
+          }
         });
-        this.teachers.forEach((t) => { t.targetNode = 'staffRoom'; });
+        this.teachers.forEach((t) => {
+          t.closedDoorFor = null;
+          t.openedDoorFor = null;
+          t.targetNode = 'staffRoom';
+        });
       } else {
-        const classNodes = periodNum >= 5 ? ['compLab', 'chemLab', 'classF1', 'classF2'] : ['classF1', 'classF2', 'corridorF1', 'corridorF2'];
-        this.students.forEach((s, i) => { s.targetNode = classNodes[i % classNodes.length]; });
-        this.teachers.forEach((t, i) => { t.targetNode = classNodes[i % classNodes.length]; });
+        this.students.forEach((s, i) => {
+          const rid = roomIds[(i + periodNum) % roomIds.length];
+          s.assignedRoomId = rid;
+          s.targetNode = `in_${rid}`;
+        });
+        this.teachers.forEach((t, i) => {
+          const rid = roomIds[(i * 3 + periodNum) % roomIds.length];
+          t.assignedRoomId = rid;
+          t.closedDoorFor = null;
+          t.targetNode = `in_${rid}`;
+        });
       }
     } else if (phaseId === 'recess') {
       this.audio?.playSchoolBell();
       this.onPaBanner?.('RECESS BREAK', 'Lunch Bell! Head to the Cafeteria & Courtyard!');
       const spots = ['cafeteria', 'courtyard', 'stage', 'breezeway'];
-      this.students.forEach((s, i) => { s.targetNode = spots[i % spots.length]; });
-      this.teachers.forEach((t) => { t.targetNode = 'staffRoom'; });
+      this.students.forEach((s, i) => { s.openedDoorFor = null; s.targetNode = spots[i % spots.length]; });
+      this.teachers.forEach((t) => { t.closedDoorFor = null; t.targetNode = 'staffRoom'; });
     } else if (phaseId === 'dispersal') {
       this.audio?.playSchoolBell();
       this.onPaBanner?.('DISPERSAL (CHUTTI!)', 'School buses & parents waiting outside Main Gate!');
       this.students.forEach((s, i) => {
+        s.openedDoorFor = null;
         s.targetNode = s.isBusRider ? 'busBay' : (i % 2 === 0 ? 'gate' : 'backGate');
       });
       this.teachers.forEach((t) => { t.targetNode = 'staffRoom'; });
@@ -376,11 +615,15 @@ export class LivingSchoolSystem {
     const showStudents = phaseId !== 'dusk' && phaseId !== 'night';
     const showParents = phaseId === 'dispersal';
 
-    // Parents & Vehicles along Palam-Dabri Road during Dispersal
+    // Show InstancedMesh seated students across ALL 65 classrooms during active Periods 1–8
+    if (this._seatedGroup) {
+      this._seatedGroup.visible = phaseId === 'period' && !sched?.inTransition;
+    }
+
     for (const p of this.parents) p.root.visible = showParents;
     for (const v of this.vehicles) v.visible = showParents;
 
-    // 1. Update Students (with 30m Animation LOD & Dispersal despawn)
+    // 1. Update Students (30m Animation LOD)
     for (const s of this.students) {
       if (!showStudents || s.despawned) {
         s.root.visible = false;
@@ -392,10 +635,8 @@ export class LivingSchoolSystem {
         s.root.rotation.y += dt * 10;
         continue;
       }
-      const distSq = s.root.position.distanceToSquared(playerPos);
-      const near = distSq < 900; // 30m LOD
-      this._moveNpcAlongGraph(s, dt, timeSec, near);
-
+      const near = s.root.position.distanceToSquared(playerPos) < 900;
+      this._moveNpcAlongGraph(s, dt, timeSec, near, false);
       if (phaseId === 'dispersal' && (s.curNode === 'gate' || s.curNode === 'backGate' || s.curNode === 'busBay')) {
         s.despawned = true;
       }
@@ -406,22 +647,22 @@ export class LivingSchoolSystem {
       t.root.visible = showStudents;
       if (!showStudents) continue;
       const near = t.root.position.distanceToSquared(playerPos) < 900;
-      this._moveNpcAlongGraph(t, dt, timeSec, near);
+      this._moveNpcAlongGraph(t, dt, timeSec, near, true);
     }
 
-    // 3. Watchman at Main Gate (stays during Dusk too, hides at Night Lockdown)
+    // 3. Watchman at Main Gate
     this.watchman.root.visible = phaseId !== 'night';
     if (this.watchman.root.visible) {
       this.watchman.root.position.x = -9.8 + Math.sin(timeSec * 0.45) * 1.4;
       this.watchman.root.rotation.y = Math.cos(timeSec * 0.45) > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
     }
 
-    // 4. Ambient Student Chatter (within 15m)
+    // 4. Ambient Chatter (15m range)
     if (showStudents) {
       this._chatterTimer -= dt;
       if (this._chatterTimer <= 0) {
         this._chatterTimer = 4.5 + Math.random() * 3.5;
-        const nearby = this.students.filter((s) => s.root.visible && s.root.position.distanceToSquared(playerPos) < 225);
+        const nearby = this.students.filter((s) => s.root.visible && s.pose !== 'sit' && s.root.position.distanceToSquared(playerPos) < 225);
         if (nearby.length) {
           const speaker = nearby[Math.floor(Math.random() * nearby.length)];
           this._showNpcBubble(speaker, CHATTER_LINES[Math.floor(Math.random() * CHATTER_LINES.length)], 3.2);
@@ -429,13 +670,13 @@ export class LivingSchoolSystem {
       }
     }
 
-    // 5. Random Washroom Fights during Transition / Recess + PT Sir Bust
+    // 5. Washroom Fights & PT Sir Bust
     if (showStudents && (sched?.inTransition || phaseId === 'recess') && !this._fightState) {
       this._fightCooldown -= dt;
       if (this._fightCooldown <= 0) {
         this._fightCooldown = 45;
-        const a = this.students[1];
-        const b = this.students[2];
+        const a = this.students[4];
+        const b = this.students[5];
         a.targetNode = 'washroom';
         b.targetNode = 'washroom';
         this._showNpcBubble(a, 'Tu washroom aa!', 3.0);
@@ -472,7 +713,7 @@ export class LivingSchoolSystem {
       }
     }
 
-    // 6. Update Pooled Floating Speech Bubbles
+    // 6. Pooled Floating Speech Bubbles
     for (const b of this.bubbles) {
       if (b.timer > 0) {
         b.timer -= dt;
@@ -483,7 +724,7 @@ export class LivingSchoolSystem {
       }
     }
 
-    // 7. PT Sir Patrol or Chase!
+    // 7. PT Sir Patrol or Chase
     this.ptSir.root.visible = showStudents;
     if (!showStudents) return null;
 

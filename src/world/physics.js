@@ -6,6 +6,12 @@ export class PhysicsWorld {
     this.ramps = [];     // { minX, maxX, minZ, maxZ, axis: 'x'|'z', yStart, yEnd }
     this.interactables = []; // { id, x, y, z, radius, label, room, action }
     this.doors = [];     // { id, group, closedRot, openRot, open, colliderIdx }
+    this.doorControllers = new Map(); // roomId -> (open: boolean) => void
+  }
+
+  setDoorOpen(roomId, open) {
+    const fn = this.doorControllers.get(roomId);
+    if (fn) fn(Boolean(open));
   }
 
   addBoxCollider(minX, minY, minZ, maxX, maxY, maxZ, active = true) {

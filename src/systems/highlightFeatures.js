@@ -233,31 +233,36 @@ export class HighlightFeatures {
 
   _buildFireAlarms() {
     this._alarmLights = [];
+    this._alarmInteractables = [];
     const boxMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3, metalness: 0.3 });
     const glassMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
 
+    // Mount flush on the solid West corridor pillar at X = -14.1, Z = 4.0 (all 4 floors)
     for (let f = 0; f < 4; f++) {
       const fy = f * FLOOR_HEIGHT;
-      const ax = -13.9;
-      const az = 1.5;
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.24), boxMat);
+      const ax = -14.34;
+      const az = 4.0;
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.34, 0.24), boxMat);
       box.position.set(ax, fy + 1.45, az);
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), glassMat);
-      bulb.position.set(ax + 0.08, fy + 1.7, az);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), glassMat);
+      bulb.position.set(ax - 0.04, fy + 1.7, az);
       this.root.add(box, bulb);
       this._alarmLights.push(bulb);
 
-      this.physics.addInteractable({
+      const item = {
         id: `FIRE-ALARM-F${f}`,
-        x: ax + 0.5, y: fy, z: az,
+        x: ax - 0.55, y: fy, z: az,
         radius: 2.3,
         label: 'Break Glass & Pull Fire Alarm!',
         onInteract: () => {
-          this.mpClient?.sendAlarm(true);
-          this.setFireAlarm(true);
-          this.onAlarmTriggered?.();
+          const next = !this.fireAlarm;
+          this.mpClient?.sendAlarm(next);
+          this.setFireAlarm(next);
+          if (next) this.onAlarmTriggered?.();
         }
-      });
+      };
+      this._alarmInteractables.push(item);
+      this.physics.addInteractable(item);
     }
 
     // Reset Alarm button at Reception
@@ -277,6 +282,12 @@ export class HighlightFeatures {
 
   setFireAlarm(active) {
     this.fireAlarm = Boolean(active);
+    this._alarmAutoStop = this.fireAlarm ? 25.0 : 0;
+    if (this._alarmInteractables) {
+      for (const it of this._alarmInteractables) {
+        it.label = this.fireAlarm ? 'Silence / Reset Fire Alarm' : 'Break Glass & Pull Fire Alarm!';
+      }
+    }
   }
 
   _buildLockers() {
@@ -342,11 +353,17 @@ export class HighlightFeatures {
       }
     }
 
-    // 3. Fire Alarm strobe & siren
+    // 3. Fire Alarm strobe, siren & 25s auto-reset
     if (this.fireAlarm) {
-      const flash = Math.sin(timeSec * 14) > 0;
-      for (const b of this._alarmLights) {
-        b.material.color.setHex(flash ? 0xff0000 : 0x450a0a);
+      this._alarmAutoStop -= dt;
+      if (this._alarmAutoStop <= 0) {
+        this.mpClient?.sendAlarm(false);
+        this.setFireAlarm(false);
+      } else {
+        const flash = Math.sin(timeSec * 14) > 0;
+        for (const b of this._alarmLights) {
+          b.material.color.setHex(flash ? 0xff0000 : 0x450a0a);
+        }
       }
     } else {
       for (const b of this._alarmLights) b.material.color.setHex(0xfef08a);

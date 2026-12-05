@@ -502,6 +502,12 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
             : physics.addBoxCollider(doorPos.x - 0.1, fy, doorPos.z - 0.62, doorPos.x + 0.1, fy + 2.3, doorPos.z + 0.62, !startOpen);
 
         const doorState = { open: startOpen };
+        const setOpen = (open) => {
+          doorState.open = Boolean(open);
+          pivot.rotation.y = doorState.open ? openRot : closedRot;
+          physics.colliders[colIdx].active = !doorState.open;
+        };
+        physics.doorControllers.set(room.id, setOpen);
         physics.addInteractable({
           id: `DOOR-${room.id}`,
           x: doorPos.x,
@@ -510,11 +516,7 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
           radius: 2.0,
           label: `${room.code} ${room.name} — Open / Close Door`,
           room,
-          onInteract: () => {
-            doorState.open = !doorState.open;
-            pivot.rotation.y = doorState.open ? openRot : closedRot;
-            physics.colliders[colIdx].active = !doorState.open;
-          }
+          onInteract: () => setOpen(!doorState.open)
         });
 
         // Blue Room Number Plaque mounted above doorway on corridor face
