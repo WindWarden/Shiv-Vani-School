@@ -27,6 +27,7 @@ export class PlayerController {
     this.touchMove = null; // { x, y } from joystick
     this.speedMultiplier = 1.0;
     this.jumpMultiplier = 1.0;
+    this.gravityScale = 1.0;
     this.emoteOverride = null;
     this.skipMove = false;
 
@@ -136,7 +137,7 @@ export class PlayerController {
           this.position.x += move.x * moveSpeed * subDt;
           this.position.z += move.z * moveSpeed * subDt;
         }
-        this.velocityY -= 16.5 * subDt;
+        this.velocityY -= 16.5 * (this.gravityScale || 1.0) * subDt;
         this.position.y += this.velocityY * subDt;
 
         this.physics.resolveHorizontal(this.position, 0.34, 1.65);

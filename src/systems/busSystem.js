@@ -164,7 +164,16 @@ export class BusSystem {
 
   applyRemoteState(busState) {
     if (!busState) return;
-    if (busState.seats) this.state.seats = { ...busState.seats };
+    if ('driverId' in busState || Array.isArray(busState.passengers)) {
+      this.state.seats = {
+        driver: busState.driverId || null,
+        pass1: busState.passengers?.[0] || null,
+        pass2: busState.passengers?.[1] || null,
+        pass3: busState.passengers?.[2] || null
+      };
+    } else if (busState.seats) {
+      this.state.seats = { ...busState.seats };
+    }
     if (this.localSeat === 'driver') return;
     if (typeof busState.x === 'number') this.target.x = busState.x;
     if (typeof busState.z === 'number') this.target.z = busState.z;
@@ -206,7 +215,12 @@ export class BusSystem {
   enterSeat(seat, myId) {
     this.localSeat = seat;
     this.state.seats[seat] = myId || 'local';
-    this.mpClient?.sendBusSeat(seat);
+    if (seat === 'driver') {
+      this.mpClient?.sendBusSeat('driver');
+    } else {
+      const slot = seat === 'pass1' ? 0 : (seat === 'pass2' ? 1 : 2);
+      this.mpClient?.sendBusSeat('passenger', slot);
+    }
   }
 
   exitSeat(controller) {
@@ -214,7 +228,7 @@ export class BusSystem {
     const wasDriver = this.localSeat === 'driver';
     this.localSeat = null;
     this.state.speed = 0;
-    this.mpClient?.sendBusSeat(null);
+    this.mpClient?.sendBusSeat('exit');
     if (controller) {
       const side = wasDriver ? -2.1 : 2.1;
       const c = Math.cos(this.state.yaw);
@@ -227,6 +241,19 @@ export class BusSystem {
   triggerHorn() {
     this.audio?.playBusHorn();
     this.mpClient?.sendBusHorn();
+  }
+
+  setAutoDispersal(active) {
+    if (active && !this._autoDispersal && !this.state.seats.driver) {
+      this._autoDispersal = true;
+      this._autoTime = 0;
+    } else if (!active && this._autoDispersal) {
+      this._autoDispersal = false;
+      this.target.x = -22.2;
+      this.target.z = 8.2;
+      this.target.yaw = 0;
+      this.target.speed = 0;
+    }
   }
 
   _canOccupy(nx, nz) {
@@ -279,6 +306,38 @@ export class BusSystem {
           speed: Number(this.state.speed.toFixed(2)),
           steer: Number(this.state.steer.toFixed(2))
         });
+      }
+    } else if (this._autoDispersal && !this.state.seats.driver) {
+      this._autoTime = (this._autoTime || 0) + dt;
+      // 0..10s: pull forward onto Palam-Dabri Road (z = 34), 10..20s: drive east, 100..120s: return to bay
+      if (this._autoTime < 10) {
+        const u = this._autoTime / 10;
+        this.state.x = THREE.MathUtils.lerp(-22.2, -22.2, u);
+        this.state.z = THREE.MathUtils.lerp(8.2, 34.5, u);
+        this.state.yaw = 0;
+        this.state.speed = 2.6;
+      } else if (this._autoTime < 22) {
+        const u = (this._autoTime - 10) / 12;
+        this.state.x = THREE.MathUtils.lerp(-22.2, 36.0, u);
+        this.state.z = 34.5;
+        this.state.yaw = Math.PI * 0.5;
+        this.state.speed = 4.8;
+      } else if (this._autoTime < 105) {
+        this.state.x = 36.0;
+        this.state.z = 34.5;
+        this.state.speed = 0;
+      } else if (this._autoTime < 120) {
+        const u = (this._autoTime - 105) / 15;
+        this.state.x = THREE.MathUtils.lerp(36.0, -22.2, u);
+        this.state.z = THREE.MathUtils.lerp(34.5, 8.2, u);
+        this.state.yaw = -Math.PI * 0.75;
+        this.state.speed = 3.5;
+      } else {
+        this._autoDispersal = false;
+        this.state.x = -22.2;
+        this.state.z = 8.2;
+        this.state.yaw = 0;
+        this.state.speed = 0;
       }
     } else {
       const lerp = Math.min(1, dt * 10);

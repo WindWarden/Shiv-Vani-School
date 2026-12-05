@@ -57,8 +57,11 @@
           <button id="btn-mute-toggle" class="icon-fab" title="Mute / Unmute Audio">🔊</button>
           <button id="btn-emote-toggle" class="icon-fab" title="Emote Wheel (B)">💃</button>
           <button id="btn-plane-toggle" class="icon-fab" title="Throw Paper Plane (G)">✈️</button>
+          <button id="btn-modes-toggle" class="icon-fab" title="Game Modes &amp; Ranks" style="background:rgba(124,58,237,0.85);">🎮</button>
           <button id="btn-bus-horn" class="icon-fab hidden" title="Bus Horn (H)" style="background:rgba(234,179,8,0.85);color:#0f172a;">📣</button>
           <span id="hud-players" class="pill players-pill">1 Online</span>
+          <span id="hud-rank" class="pill" style="background:#0f172a;color:#fde047;border:1px solid #f59e0b;">⭐ Backbencher • 0 XP</span>
+          <span id="hud-hearts" class="pill hidden" style="background:#7f1d1d;color:#fff;">❤️❤️❤️</span>
           <span id="relic-badge" class="pill hidden" style="background:#d97706;color:#fff;">🏆 1981 Relic</span>
           <span id="buff-badge" class="pill hidden" style="background:#16a34a;color:#fff;">⚡ Buff</span>
         </div>
@@ -76,6 +79,7 @@
       <!-- ======= HUD TOP-RIGHT ======= -->
       <div id="hud-top-right" class="hud-panel">
         <div class="stat-row">
+          <span id="hud-school-time" class="pill" style="background:#0f172a;color:#38bdf8;border:1px solid #0284c7;">07:50 AM • Assembly</span>
           <span id="hud-cam-mode" class="pill mode-pill">3rd (V)</span>
           <span id="hud-fps" class="pill fps-pill">60 FPS</span>
         </div>
@@ -212,23 +216,39 @@
                 <button id="phone-nv-btn" class="flip-cam-btn" title="Night Vision Mode" style="font-size:10px;font-weight:800;">NV</button>
                 <button id="phone-flip-cam" class="flip-cam-btn" title="Flip Front/Back Camera">🔄</button>
                 <button id="phone-shutter" class="shutter-btn" title="Take Photo"></button>
+                <button id="phone-pin-polaroid" class="download-pill" style="border:none;background:#ec4899;cursor:pointer;" title="Pin to Courtyard Wall">📌 Pin</button>
                 <a id="phone-photo-download" class="hidden download-pill" download="shiv-vani-photo.png">Save</a>
               </div>
             </div>
             <!-- Graphics Settings App -->
             <div id="phone-graphics" class="phone-view hidden">
-              <div class="gfx-title">Graphics Quality</div>
+              <div class="gfx-title">Graphics &amp; Touch</div>
               <button class="gfx-btn" data-quality="low">Low (Battery / 1.0x)</button>
               <button class="gfx-btn" data-quality="medium">Medium (Balanced / 1.25x)</button>
               <button class="gfx-btn active" data-quality="high">High (Default / 1.5x–2x)</button>
+              <div style="margin-top:10px;font-size:11px;color:#cbd5e1;">
+                <label for="phone-cam-sens">Touch Look Sensitivity</label>
+                <input id="phone-cam-sens" type="range" min="0.4" max="2.2" step="0.1" value="1.0" style="width:100%;margin-top:4px;" />
+              </div>
             </div>
           </div>
           <button id="phone-home-btn" class="phone-home-bar" title="Home"></button>
         </div>
       </div>
 
-      <!-- ======= JUMPSCARE SCREEN FLASH, PA BANNER, EMOTE WHEEL & TRANSITION ======= -->
+      <!-- ======= ROBLOX-STYLE 5-SLOT INVENTORY HOTBAR ======= -->
+      <div id="hotbar">
+        <button class="hotbar-slot active" data-slot="0"><span class="hotbar-key">1</span><span>📱</span><span class="hotbar-lbl">Phone</span></button>
+        <button class="hotbar-slot" data-slot="1"><span class="hotbar-key">2</span><span>🛹</span><span class="hotbar-lbl">Board</span></button>
+        <button class="hotbar-slot" data-slot="2"><span class="hotbar-key">3</span><span>🎈</span><span class="hotbar-lbl">Balloon</span></button>
+        <button class="hotbar-slot" data-slot="3"><span class="hotbar-key">4</span><span>✈️</span><span class="hotbar-lbl">Plane</span></button>
+        <button class="hotbar-slot" data-slot="4"><span class="hotbar-key">5</span><span>🥟</span><span class="hotbar-lbl">Snack <b id="snack-count">2</b></span></button>
+      </div>
+
+      <!-- ======= JUMPSCARE SCREEN FLASH, PA BANNER, MODE BANNER, ALARM & EMOTE WHEEL ======= -->
       <div id="jumpscare-flash" class="hidden"></div>
+      <div id="alarm-flash" class="hidden"></div>
+      <div id="mode-banner" class="hidden" style="position:fixed;top:58px;left:50%;transform:translateX(-50%);z-index:44;background:rgba(124,58,237,0.92);border:1.5px solid #c4b5fd;color:#fff;padding:7px 14px;border-radius:10px;font-weight:700;font-size:13px;max-width:92vw;text-align:center;"></div>
       <div id="pa-banner" class="hidden" style="position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:45;background:rgba(15,23,42,0.92);border:2px solid #facc15;color:#fef08a;padding:10px 18px;border-radius:12px;font-weight:700;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,0.45);max-width:90vw;text-align:center;">
         <span id="pa-banner-text">📢 Announcement</span>
       </div>

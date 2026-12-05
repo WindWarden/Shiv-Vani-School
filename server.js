@@ -72,7 +72,11 @@ const worldState = {
   djMode: false,
   weather: 'clear',
   ghostScores: {}, // playerName -> points
-  artStrokes: []   // capped at 250 strokes
+  artStrokes: [],  // capped at 250 strokes
+  antiGravEndsAt: 0,
+  fireAlarm: false,
+  polaroids: [],   // capped at 6 pinned courtyard photos
+  hideSeek: { active: false, seekerId: null, startedAt: 0, endsAt: 0, tagged: [] }
 };
 
 function addSchoolLog(text) {
@@ -201,7 +205,11 @@ io.on('connection', (socket) => {
       djMode: worldState.djMode,
       weather: worldState.weather,
       ghostScores: worldState.ghostScores,
-      artStrokes: worldState.artStrokes
+      artStrokes: worldState.artStrokes,
+      antiGravEndsAt: worldState.antiGravEndsAt,
+      fireAlarm: worldState.fireAlarm,
+      polaroids: worldState.polaroids,
+      hideSeek: worldState.hideSeek
     });
 
     socket.broadcast.emit('player:joined', player);
@@ -223,6 +231,9 @@ io.on('connection', (socket) => {
     p.phoneOpen = Boolean(data.phoneOpen);
     p.flashlightOn = Boolean(data.flashlightOn);
     p.hasCrown = Boolean(data.hasCrown);
+    p.onSkateboard = Boolean(data.onSkateboard);
+    p.inLocker = Boolean(data.inLocker);
+    p.rankTitle = String(data.rankTitle || 'Backbencher').slice(0, 20);
     const prevZone = p.zone;
     p.zone = data.zone === 'underground' ? 'underground' : 'school';
     if (p.zone !== prevZone) {
@@ -233,7 +244,8 @@ io.on('connection', (socket) => {
       id: socket.id,
       x: p.x, y: p.y, z: p.z, yaw: p.yaw,
       anim: p.anim, seatId: p.seatId, heldItem: p.heldItem, zone: p.zone,
-      phoneOpen: p.phoneOpen, flashlightOn: p.flashlightOn, hasCrown: p.hasCrown
+      phoneOpen: p.phoneOpen, flashlightOn: p.flashlightOn, hasCrown: p.hasCrown,
+      onSkateboard: p.onSkateboard, inLocker: p.inLocker, rankTitle: p.rankTitle
     });
   });
 
@@ -295,7 +307,79 @@ io.on('connection', (socket) => {
     io.emit('pa:announced', { by: p?.name || 'Principal Office', text: msg });
   });
 
-  socket.on('fireworks:launch', () => io.emit('fireworks:launched'));
+  socket.on('fireworks:launch', (pos) => {
+    io.emit('fireworks:launched', {
+      x: Number(pos?.x) || 0,
+      y: Number(pos?.y) || 12,
+      z: Number(pos?.z) || 0
+    });
+  });
+
+  socket.on('antigrav:set', ({ active }) => {
+    const p = worldState.players.get(socket.id);
+    worldState.antiGravEndsAt = active ? Date.now() + 30000 : 0;
+    if (active) addSchoolLog(`${p?.name || 'Someone'} activated Anti-Gravity Core (30s)!`);
+    io.emit('antigrav:updated', { endsAt: worldState.antiGravEndsAt, by: p?.name || 'Lab' });
+  });
+
+  socket.on('alarm:set', ({ active }) => {
+    const p = worldState.players.get(socket.id);
+    worldState.fireAlarm = Boolean(active);
+    addSchoolLog(`${p?.name || 'Someone'} ${worldState.fireAlarm ? 'PULLED the Fire Alarm!' : 'reset the Fire Alarm.'}`);
+    io.emit('alarm:updated', { active: worldState.fireAlarm, by: p?.name || 'Campus' });
+  });
+
+  socket.on('polaroid:pin', ({ dataUrl }) => {
+    const p = worldState.players.get(socket.id);
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/') || dataUrl.length > 45000) return;
+    const entry = { id: Date.now(), author: p?.name || 'Student', dataUrl };
+    worldState.polaroids.unshift(entry);
+    if (worldState.polaroids.length > 6) worldState.polaroids.length = 6;
+    addSchoolLog(`${entry.author} pinned a Polaroid to the Courtyard Wall`);
+    io.emit('polaroid:pinned', worldState.polaroids);
+  });
+
+  socket.on('balloon:throw', (b) => {
+    if (!b) return;
+    socket.broadcast.emit('balloon:thrown', {
+      id: socket.id,
+      x: Number(b.x) || 0, y: Number(b.y) || 1, z: Number(b.z) || 0,
+      vx: Number(b.vx) || 0, vy: Number(b.vy) || 0, vz: Number(b.vz) || 0,
+      color: Number(b.color) || 0x38bdf8
+    });
+  });
+
+  socket.on('hideseek:start', () => {
+    const ids = Array.from(worldState.players.keys());
+    if (!ids.length) return;
+    const seekerId = ids[Math.floor(Math.random() * ids.length)];
+    const seekerName = worldState.players.get(seekerId)?.name || 'Seeker';
+    worldState.hideSeek = {
+      active: true,
+      seekerId,
+      seekerName,
+      startedAt: Date.now(),
+      endsAt: Date.now() + 120000,
+      tagged: []
+    };
+    addSchoolLog(`Hide & Seek started! Seeker: ${seekerName}`);
+    io.emit('hideseek:updated', worldState.hideSeek);
+  });
+
+  socket.on('hideseek:tag', ({ targetId }) => {
+    const hs = worldState.hideSeek;
+    if (!hs.active || hs.seekerId !== socket.id || !targetId) return;
+    if (!hs.tagged.includes(targetId)) {
+      hs.tagged.push(targetId);
+      const tName = worldState.players.get(targetId)?.name || 'Hider';
+      addSchoolLog(`Hide & Seek: ${tName} was caught!`);
+      const totalHiders = Array.from(worldState.players.keys()).filter((id) => id !== hs.seekerId).length;
+      if (totalHiders > 0 && hs.tagged.length >= totalHiders) {
+        hs.active = false;
+      }
+      io.emit('hideseek:updated', hs);
+    }
+  });
 
   socket.on('weather:set', ({ mode }) => {
     if (['clear', 'rain', 'thunder'].includes(mode)) {

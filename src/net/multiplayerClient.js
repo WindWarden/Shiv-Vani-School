@@ -47,12 +47,23 @@ export class MultiplayerClient {
     this.socket.on('bisleri:dispatched', (d) => this.callbacks.onBisleriDispatched?.(d));
     this.socket.on('bus:updated', (b) => this.callbacks.onBusUpdated?.(b));
     this.socket.on('bus:horn', () => this.callbacks.onBusHorn?.());
-    this.socket.on('auditorium:dj', (d) => this.callbacks.onDjUpdated?.(d));
+    this.socket.on('auditorium:dj', (d) => {
+      this.callbacks.onDjUpdated?.(d);
+      this.callbacks.onDjMode?.(d);
+    });
     this.socket.on('pa:announced', (d) => this.callbacks.onPaAnnounced?.(d));
-    this.socket.on('fireworks:launched', () => this.callbacks.onFireworks?.());
+    this.socket.on('fireworks:launched', (d) => {
+      this.callbacks.onFireworks?.(d);
+      this.callbacks.onFireworksLaunched?.(d || { x: 0, y: 12, z: 0 });
+    });
     this.socket.on('weather:updated', (d) => this.callbacks.onWeatherUpdated?.(d));
     this.socket.on('ghost:scores', (s) => this.callbacks.onGhostScores?.(s));
     this.socket.on('art:drawn', (s) => this.callbacks.onArtDrawn?.(s));
+    this.socket.on('antigrav:updated', (d) => this.callbacks.onAntiGravUpdated?.(d));
+    this.socket.on('alarm:updated', (d) => this.callbacks.onAlarmUpdated?.(d));
+    this.socket.on('polaroid:pinned', (list) => this.callbacks.onPolaroidsUpdated?.(list));
+    this.socket.on('balloon:thrown', (b) => this.callbacks.onBalloonThrown?.(b));
+    this.socket.on('hideseek:updated', (hs) => this.callbacks.onHideSeekUpdated?.(hs));
     this.socket.on('chat:message', (m) => this.callbacks.onChatMessage?.(m));
     this.socket.on('disconnect', () => { this.connected = false; });
   }
@@ -77,9 +88,15 @@ export class MultiplayerClient {
   sendBusHorn() { this.emit('bus:horn'); }
   sendDjMode(on) { this.emit('auditorium:dj', { on }); }
   sendPaAnnounce(text) { this.emit('pa:announce', { text }); }
-  sendFireworks() { this.emit('fireworks:launch'); }
+  sendFireworks(pos) { this.emit('fireworks:launch', pos); }
   sendWeather(mode) { this.emit('weather:set', { mode }); }
   sendGhostBanished() { this.emit('ghost:banished'); }
   sendArtDraw(stroke) { this.emit('art:draw', stroke); }
+  sendAntiGrav(active) { this.emit('antigrav:set', { active }); }
+  sendAlarm(active) { this.emit('alarm:set', { active }); }
+  sendPolaroidPin(dataUrl) { this.emit('polaroid:pin', { dataUrl }); }
+  sendBalloonThrow(b) { this.emit('balloon:throw', b); }
+  sendHideSeekStart() { this.emit('hideseek:start'); }
+  sendHideSeekTag(targetId) { this.emit('hideseek:tag', { targetId }); }
   sendChat(text) { this.emit('chat:send', { text }); }
 }

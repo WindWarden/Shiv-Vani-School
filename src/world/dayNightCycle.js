@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 
-const CYCLE_SECONDS = 600; // 5 min Day + 5 min Night
+const CYCLE_SECONDS = 1500; // 25-minute full school day-night cycle
+
+function formatClock(minsTotal) {
+  const h24 = Math.floor(minsTotal / 60) % 24;
+  const m = Math.floor(minsTotal % 60);
+  const ampm = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`;
+}
 
 export class DayNightCycle {
   constructor(scene, sunLight, hemiLight, ambientLight, renderer) {
@@ -80,9 +88,87 @@ export class DayNightCycle {
     this.nightFixtures.push({ mat, maxEmissive });
   }
 
+  getScheduleInfo(nowMs = Date.now()) {
+    const totalSec = Math.max(0, (nowMs - this.epochMs) / 1000);
+    const cycleNumber = Math.floor(totalSec / CYCLE_SECONDS) + 1;
+    const t = totalSec % CYCLE_SECONDS;
+
+    if (t < 90) {
+      const mins = 7 * 60 + 50 + (t / 90) * 20;
+      return {
+        elapsedSec: t, cycleNumber, phaseId: 'assembly',
+        isAuditoriumAssembly: cycleNumber % 2 === 0,
+        periodNum: 0, inTransition: false,
+        clockStr: formatClock(mins),
+        label: cycleNumber % 2 === 0 ? 'Morning Assembly (Auditorium)' : 'Morning Assembly (Stage)'
+      };
+    }
+    if (t < 450) {
+      const pTime = t - 90;
+      const pIdx = Math.floor(pTime / 90);
+      const pLocal = pTime % 90;
+      const mins = 8 * 60 + 10 + (pTime / 360) * 170;
+      return {
+        elapsedSec: t, cycleNumber, phaseId: 'period',
+        periodNum: pIdx + 1, inTransition: pLocal < 15,
+        clockStr: formatClock(mins),
+        label: pLocal < 15 ? `Period ${pIdx + 1} (Bell Transition)` : `Period ${pIdx + 1}`
+      };
+    }
+    if (t < 570) {
+      const mins = 11 * 60 + ((t - 450) / 120) * 30;
+      return {
+        elapsedSec: t, cycleNumber, phaseId: 'recess',
+        periodNum: 0, inTransition: false,
+        clockStr: formatClock(mins),
+        label: 'Recess / Lunch Break'
+      };
+    }
+    if (t < 930) {
+      const pTime = t - 570;
+      const pIdx = Math.floor(pTime / 90);
+      const pLocal = pTime % 90;
+      const mins = 11 * 60 + 30 + (pTime / 360) * 150;
+      return {
+        elapsedSec: t, cycleNumber, phaseId: 'period',
+        periodNum: pIdx + 5, inTransition: pLocal < 15,
+        clockStr: formatClock(mins),
+        label: pLocal < 15 ? `Period ${pIdx + 5} (Bell Transition)` : `Period ${pIdx + 5}`
+      };
+    }
+    if (t < 1050) {
+      const mins = 14 * 60 + ((t - 930) / 120) * 30;
+      return {
+        elapsedSec: t, cycleNumber, phaseId: 'dispersal',
+        periodNum: 0, inTransition: false,
+        clockStr: formatClock(mins),
+        label: 'Dispersal (Chutti!)'
+      };
+    }
+    if (t < 1200) {
+      const mins = 17 * 60 + 30 + ((t - 1050) / 150) * 90;
+      return {
+        elapsedSec: t, cycleNumber, phaseId: 'dusk',
+        periodNum: 0, inTransition: false,
+        clockStr: formatClock(mins),
+        label: 'Evening Dusk (Empty Campus)'
+      };
+    }
+    const mins = 21 * 60 + ((t - 1200) / 300) * 360;
+    return {
+      elapsedSec: t, cycleNumber, phaseId: 'night',
+      periodNum: 0, inTransition: false,
+      clockStr: formatClock(mins),
+      label: 'Night Lockdown'
+    };
+  }
+
   update(nowMs) {
-    const elapsedSec = ((nowMs - this.epochMs) / 1000) % CYCLE_SECONDS;
-    const phase = (elapsedSec / CYCLE_SECONDS) * Math.PI * 2; // 0..PI = Day, PI..2PI = Night
+    const elapsedSec = Math.max(0, (nowMs - this.epochMs) / 1000) % CYCLE_SECONDS;
+    // Map 0..1110s -> 0..PI (Day -> Sunset), 1110..1500s -> PI..2*PI (Night)
+    const phase = elapsedSec < 1110
+      ? (elapsedSec / 1110) * Math.PI
+      : Math.PI + ((elapsedSec - 1110) / 390) * Math.PI;
     const sinP = Math.sin(phase); // +1 noon, 0 sunset/sunrise, -1 midnight
     const cosP = Math.cos(phase);
 

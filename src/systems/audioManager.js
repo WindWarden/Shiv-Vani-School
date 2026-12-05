@@ -522,4 +522,28 @@ export class AudioManager {
       }
     }
   }
+
+  playSplat() {
+    this._playNoiseBurst(0.18, 950, 0.22);
+    this._beep(180, 'sine', 0.11, 0.18, 0.09, false);
+  }
+
+  updateFireAlarm(active, dt) {
+    if (!active || !this._ctx || this._ctx.state !== 'running') return;
+    this._alarmTimer = (this._alarmTimer || 0) - dt;
+    if (this._alarmTimer <= 0) {
+      this._alarmTimer = 0.85;
+      this._beep(880, 'sawtooth', 0.32, 0.11, 0.3, true);
+      setTimeout(() => this._beep(660, 'sawtooth', 0.32, 0.1, 0.3, true), 340);
+    }
+  }
+
+  updateAntiGravHum(active, dt) {
+    if (!active || !this._ctx || this._ctx.state !== 'running') return;
+    this._agTimer = (this._agTimer || 0) - dt;
+    if (this._agTimer <= 0) {
+      this._agTimer = 1.1;
+      this._beep(196, 'sine', 0.8, 0.045, 0.75, false);
+    }
+  }
 }

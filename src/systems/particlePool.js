@@ -47,7 +47,13 @@ export class ParticlePool {
     this.gravity[i] = grav;
   }
 
-  burstFirework(x, y, z) {
+  _unpack(a, b, c) {
+    if (a && typeof a === 'object' && 'x' in a) return [a.x, a.y, a.z];
+    return [a || 0, b || 0, c || 0];
+  }
+
+  burstFirework(a, b, c) {
+    const [x, y, z] = this._unpack(a, b, c);
     const pal = [[1, 0.25, 0.25], [0.2, 0.85, 1], [1, 0.85, 0.2], [0.8, 0.3, 1], [0.2, 1, 0.5]];
     const col = pal[Math.floor(Math.random() * pal.length)];
     for (let k = 0; k < 48; k++) {
@@ -64,10 +70,11 @@ export class ParticlePool {
     }
   }
 
-  burstConfetti(x, y, z) {
+  burstConfetti(a, b, c) {
+    const [x, y, z] = this._unpack(a, b, c);
     const pal = [[1, 0.2, 0.4], [0.2, 0.8, 1], [1, 0.9, 0.2], [0.4, 1, 0.4]];
     for (let k = 0; k < 40; k++) {
-      const c = pal[k % pal.length];
+      const c2 = pal[k % pal.length];
       this.emit(
         x + (Math.random() - 0.5) * 8,
         y + Math.random() * 1.5,
@@ -75,12 +82,13 @@ export class ParticlePool {
         (Math.random() - 0.5) * 2.5,
         Math.random() * 2.0,
         (Math.random() - 0.5) * 2.5,
-        c[0], c[1], c[2], 2.2, -1.8
+        c2[0], c2[1], c2[2], 2.2, -1.8
       );
     }
   }
 
-  burstChemSmoke(x, y, z) {
+  burstChemSmoke(a, b, c) {
+    const [x, y, z] = this._unpack(a, b, c);
     for (let k = 0; k < 28; k++) {
       this.emit(
         x + (Math.random() - 0.5) * 0.3,
@@ -90,6 +98,39 @@ export class ParticlePool {
         1.5 + Math.random() * 2.5,
         (Math.random() - 0.5) * 1.2,
         0.5, 0.95, 0.65, 1.4, 0.4
+      );
+    }
+  }
+
+  burstWaterSplash(a, b, c, colorHex = 0x38bdf8) {
+    const [x, y, z] = this._unpack(a, b, c);
+    const r = ((colorHex >> 16) & 255) / 255;
+    const g = ((colorHex >> 8) & 255) / 255;
+    const bl = (colorHex & 255) / 255;
+    for (let k = 0; k < 24; k++) {
+      const th = Math.random() * Math.PI * 2;
+      const spd = 2.0 + Math.random() * 3.8;
+      this.emit(
+        x, y, z,
+        Math.cos(th) * spd,
+        2.2 + Math.random() * 3.2,
+        Math.sin(th) * spd,
+        r, g, bl, 0.65, -9.8
+      );
+    }
+  }
+
+  burstAntiGrav(a, b, c) {
+    const [x, y, z] = this._unpack(a, b, c);
+    for (let k = 0; k < 20; k++) {
+      this.emit(
+        x + (Math.random() - 0.5) * 2.2,
+        y + Math.random() * 0.5,
+        z + (Math.random() - 0.5) * 2.2,
+        (Math.random() - 0.5) * 0.8,
+        1.2 + Math.random() * 1.8,
+        (Math.random() - 0.5) * 0.8,
+        0.65, 0.45, 1.0, 1.4, 0.25
       );
     }
   }

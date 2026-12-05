@@ -3,7 +3,8 @@ export class TouchControls {
     this.enabled = isMobile;
     this.joystick = { active: false, id: null, startX: 0, startY: 0, dx: 0, dy: 0 };
     this.look = { active: false, id: null, lastX: 0, lastY: 0, dYaw: 0, dPitch: 0 };
-    this.buttons = { jump: false, interact: false, cam: false };
+    this.buttons = { jump: false, interact: false, cam: false, useItem: false };
+    this.sensitivity = Number(localStorage.getItem('sv_cam_sens') || 1.0);
     this.sprintLocked = false;
     this._root = null;
     this._interactBtn = null;
@@ -96,8 +97,8 @@ export class TouchControls {
       e.preventDefault();
       for (const t of e.changedTouches) {
         if (t.identifier === this.look.id) {
-          this.look.dYaw += (t.clientX - this.look.lastX) * -0.0042;
-          this.look.dPitch += (t.clientY - this.look.lastY) * -0.0032;
+          this.look.dYaw += (t.clientX - this.look.lastX) * -0.0042 * this.sensitivity;
+          this.look.dPitch += (t.clientY - this.look.lastY) * -0.0032 * this.sensitivity;
           this.look.lastX = t.clientX;
           this.look.lastY = t.clientY;
         }
@@ -112,9 +113,9 @@ export class TouchControls {
     lookZone.addEventListener('touchend', lookEnd, { passive: false });
     lookZone.addEventListener('touchcancel', lookEnd, { passive: false });
 
-    // Glassmorphic Action Buttons Cluster (Bottom-Right)
+    // Glassmorphic Action Buttons Cluster (Bottom-Right, above hotbar)
     const btnCluster = document.createElement('div');
-    btnCluster.style.cssText = 'position:absolute;right:18px;bottom:26px;display:grid;grid-template-columns:repeat(2,62px);gap:10px;pointer-events:all;';
+    btnCluster.style.cssText = 'position:absolute;right:14px;bottom:68px;display:grid;grid-template-columns:repeat(2,58px);gap:8px;pointer-events:all;';
 
     const mkGlassBtn = (svg, subText, onTap) => {
       const b = document.createElement('button');
@@ -138,11 +139,13 @@ export class TouchControls {
       this.sprintLocked = !this.sprintLocked;
       b.style.background = this.sprintLocked ? 'rgba(234,179,8,0.85)' : 'rgba(15,23,42,0.58)';
     });
-    this._interactBtn = mkGlassBtn(actSvg, 'Act / Sit', () => { this.buttons.interact = true; });
+    this._interactBtn = mkGlassBtn(actSvg, 'Act (E)', () => { this.buttons.interact = true; });
+    const useSvg = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
+    const useBtn = mkGlassBtn(useSvg, 'Use Item', () => { this.buttons.useItem = true; });
     const camBtn = mkGlassBtn(camSvg, 'Cam', () => { this.buttons.cam = true; });
     const jumpBtn = mkGlassBtn(jumpSvg, 'Jump', () => { this.buttons.jump = true; });
 
-    btnCluster.append(this._sprintBtn, this._interactBtn, camBtn, jumpBtn);
+    btnCluster.append(this._sprintBtn, useBtn, this._interactBtn, jumpBtn, camBtn);
     root.append(joyZone, lookZone, btnCluster);
     container.appendChild(root);
   }

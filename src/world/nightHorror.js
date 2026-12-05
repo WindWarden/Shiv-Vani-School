@@ -21,12 +21,13 @@ function createBlackGhostMesh() {
 }
 
 export class NightHorrorSystem {
-  constructor(scene, audio) {
+  constructor(scene, audio, physics = null) {
     this.audio = audio;
+    this.physics = physics;
     this.flickerTubes = [];
     this.exitSigns = [];
     this._hbTimer = 0;
-    this._jumpscareCooldown = 18;
+    this._catchCooldown = 0;
     this._jumpscareTimer = 0;
 
     // 1. 3 Flickering Corridor Tube Lights
@@ -87,7 +88,7 @@ export class NightHorrorSystem {
     return [{ x: this.ghostPos.x, y: this.ghostPos.y, z: this.ghostPos.z, floor }];
   }
 
-  update(dt, timeSec, nightFactor, playerPos, playerYaw, flashlightOn) {
+  update(dt, timeSec, nightFactor, playerPos, playerYaw, flashlightOn, isHidden = false) {
     const isNight = nightFactor > 0.45;
 
     for (const ft of this.flickerTubes) {
@@ -150,34 +151,48 @@ export class NightHorrorSystem {
       this.ghostPos.z
     );
 
-    // Occasional Jumpscare (every 24–38s at night)
-    this._jumpscareCooldown -= dt;
-    if (this._jumpscareCooldown <= 0) {
-      this._jumpscareCooldown = 24 + Math.random() * 14;
-      this._jumpscareTimer = 0.65;
-      this.audio?.playJumpscare();
-      this.flashOverlay?.classList.remove('hidden');
-      return;
-    }
+    if (this._catchCooldown > 0) this._catchCooldown -= dt;
 
-    // Proximity heartbeat if black ghost is nearby on same floor
+    // Strict 3-condition proximity check: (< 9m, same floor < 2.5m, clear LOS)
     const pDist = Math.hypot(this.ghostPos.x - playerPos.x, this.ghostPos.z - playerPos.z);
     const pDy = Math.abs(this.ghostPos.y - playerPos.y);
-    if (pDy < 2.6 && pDist < 15) {
+    const hasLos = !isHidden && pDist < 9.0 && pDy < 2.5 && (
+      !this.physics ||
+      this.physics.hasLineOfSight(
+        this.ghostPos.x, this.ghostPos.y + 1.2, this.ghostPos.z,
+        playerPos.x, playerPos.y + 1.2, playerPos.z
+      )
+    );
+
+    if (hasLos) {
+      // Real proximity heartbeat only when < 9m on same floor with clear line-of-sight
       this._hbTimer -= dt;
       if (this._hbTimer <= 0) {
-        this._hbTimer = pDist < 7 ? 0.55 : 0.9;
+        this._hbTimer = pDist < 4.5 ? 0.5 : 0.85;
         this.audio?.playHeartbeat();
+      }
+
+      // Jumpscare / Catch ONLY when ghost is actually right on top of the player (< 2.2m)
+      if (pDist < 2.2 && this._catchCooldown <= 0) {
+        this._catchCooldown = 6.0;
+        this._jumpscareTimer = 0.65;
+        this.audio?.playJumpscare();
+        this.flashOverlay?.classList.remove('hidden');
+        return { caught: true };
       }
     }
 
-    // Shine flashlight on ghost for ~1.8s to banish it (+10 Ghost Hunter pts)
-    if (flashlightOn && pDist < 12 && pDy < 2.8) {
+    // Shine flashlight on ghost (with clear LOS) for ~1.8s to banish it (+10 Ghost Hunter pts)
+    if (flashlightOn && !isHidden && pDist < 12 && pDy < 2.5) {
       const fx = -Math.sin(playerYaw);
       const fz = -Math.cos(playerYaw);
       const dot = ((this.ghostPos.x - playerPos.x) / Math.max(0.01, pDist)) * fx +
                   ((this.ghostPos.z - playerPos.z) / Math.max(0.01, pDist)) * fz;
-      if (dot > 0.78) {
+      const flashLos = !this.physics || this.physics.hasLineOfSight(
+        playerPos.x, playerPos.y + 1.3, playerPos.z,
+        this.ghostPos.x, this.ghostPos.y + 1.3, this.ghostPos.z
+      );
+      if (dot > 0.78 && flashLos) {
         this.banishTimer += dt;
         if (this.banishTimer >= 1.8) {
           const banishedPos = this.ghostPos.clone();

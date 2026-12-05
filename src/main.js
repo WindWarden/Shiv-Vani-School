@@ -28,6 +28,10 @@ import { BusSystem } from './systems/busSystem.js';
 import { RooftopSystem } from './systems/rooftopSystem.js';
 import { WeatherSystem } from './systems/weatherSystem.js';
 import { SandboxActivities, EMOTE_LIST } from './systems/sandboxActivities.js';
+import { HotbarSystem } from './systems/hotbarSystem.js';
+import { HighlightFeatures } from './systems/highlightFeatures.js';
+import { LivingSchoolSystem } from './world/livingSchool.js';
+import { GameModesSystem } from './systems/gameModes.js';
 
 const isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || window.innerWidth < 768;
 
@@ -113,9 +117,9 @@ const interiorAmbient = addInteriorLights(scene);
 // ==================== DAY / NIGHT CYCLE & HORROR ====================
 const dayNight = new DayNightCycle(scene, sunLight, hemiLight, interiorAmbient, renderer);
 const matLib = createMaterialLibrary();
-const physics = new PhysicsWorld();
 const audio = new AudioManager();
-const nightHorror = new NightHorrorSystem(scene, audio);
+const physics = new PhysicsWorld();
+const nightHorror = new NightHorrorSystem(scene, audio, physics);
 
 let hud;
 const onInteractModal = (info) => hud?.showModal(info);
@@ -264,8 +268,17 @@ const mp = new MultiplayerClient({
       weatherSystem.setMode(snap.weather);
       phone.setWeatherActive(snap.weather);
     }
-    if (snap.ghostScores) stageBoard.updateGhostScores(snap.ghostScores);
+    if (snap.ghostScores) {
+      const list = Array.isArray(snap.ghostScores)
+        ? snap.ghostScores
+        : Object.entries(snap.ghostScores).map(([name, score]) => ({ name, score })).sort((a, b) => b.score - a.score);
+      stageBoard.updateGhostScores(list);
+    }
     if (snap.artStrokes) sandbox.applyArtStrokes(snap.artStrokes);
+    if (snap.antiGravEndsAt) highlights.setAntiGrav(snap.antiGravEndsAt);
+    if (snap.fireAlarm !== undefined) highlights.setFireAlarm(snap.fireAlarm);
+    if (snap.polaroids) highlights.updatePolaroids(snap.polaroids);
+    if (snap.hideSeek) gameModes.applyHideSeek(snap.hideSeek);
   },
   onPlayerJoined: (p) => {
     if (p.id !== mp.selfId) remoteP.add(p);
@@ -297,8 +310,21 @@ const mp = new MultiplayerClient({
     weatherSystem.setMode(mode);
     phone.setWeatherActive(mode);
   },
-  onGhostScores: (scores) => stageBoard.updateGhostScores(scores),
+  onGhostScores: (scores) => {
+    const list = Array.isArray(scores)
+      ? scores
+      : Object.entries(scores || {}).map(([name, score]) => ({ name, score })).sort((a, b) => b.score - a.score);
+    stageBoard.updateGhostScores(list);
+  },
   onArtDrawn: (st) => sandbox.drawArtStroke(st, true),
+  onAntiGravUpdated: (d) => highlights.setAntiGrav(d.endsAt),
+  onAlarmUpdated: (d) => {
+    highlights.setFireAlarm(d.active);
+    if (d.active) livingSchool.alertPtSir();
+  },
+  onPolaroidsUpdated: (list) => highlights.updatePolaroids(list),
+  onBalloonThrown: (b) => hotbar.spawnBalloon(b.x, b.y, b.z, b.vx, b.vy, b.vz, b.color, false),
+  onHideSeekUpdated: (hs) => gameModes.applyHideSeek(hs),
   onChatMessage: (m) => {
     hud?.addChatMsg(m);
     if (!m.system && m.text) {
@@ -324,6 +350,10 @@ const busSystem = new BusSystem(scene, audio, mp);
 const rooftopSystem = new RooftopSystem(scene, camera, audio);
 const weatherSystem = new WeatherSystem(scene, matLib, audio, sunLight);
 const sandbox = new SandboxActivities(scene, physics, audio, particlePool, mp, onInteractModal, () => hud?.closeModal());
+const highlights = new HighlightFeatures(scene, physics, audio, particlePool, mp, onInteractModal, () => hud?.closeModal());
+const livingSchool = new LivingSchoolSystem(scene, audio, busSystem, (title, msg) => sandbox.showPaAnnouncement(title, msg));
+const gameModes = new GameModesSystem(mp, audio, onInteractModal, () => hud?.closeModal());
+highlights.onAlarmTriggered = () => livingSchool.alertPtSir();
 
 // ==================== SEAT SYSTEM ====================
 let seatedSeat = null;
@@ -376,9 +406,27 @@ document.getElementById('btn-bus-horn')?.addEventListener('click', () => {
   if (busSystem.localSeat === 'driver') busSystem.triggerHorn();
 });
 
+const hotbar = new HotbarSystem(scene, physics, audio, particlePool, mp, student);
+document.getElementById('btn-modes-toggle')?.addEventListener('click', () => gameModes.openModal());
+
+// Prevent mobile virtual keyboard flicker / camera drag when typing in inputs
+document.addEventListener('touchstart', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') e.stopPropagation();
+}, { capture: true, passive: true });
+
 window.addEventListener('keydown', (e) => {
-  if (document.activeElement?.tagName === 'INPUT' || controller.paused) return;
-  if (e.code === 'KeyB') {
+  if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') {
+    e.stopPropagation();
+    return;
+  }
+  if (controller.paused) return;
+  if (e.code === 'Digit1') hotbar.selectSlot(0);
+  else if (e.code === 'Digit2') hotbar.selectSlot(1);
+  else if (e.code === 'Digit3') hotbar.selectSlot(2);
+  else if (e.code === 'Digit4') hotbar.selectSlot(3);
+  else if (e.code === 'Digit5') hotbar.selectSlot(4);
+  else if (e.code === 'KeyQ') hotbar.useActiveItem({ controller, phone, sandbox, onAwardXp: (x, c) => gameModes.award(x, c) });
+  else if (e.code === 'KeyB') {
     toggleEmoteWheel();
   } else if (e.code === 'KeyG') {
     sandbox.launchPaperPlane(controller.position, controller.yaw, controller.pitch);
@@ -415,6 +463,11 @@ const phone = new InGamePhone(scene, renderer, {
     particlePool.burstFirework(new THREE.Vector3(fx, fy, fz));
     mp.sendFireworks({ x: fx, y: fy, z: fz });
   },
+  onPinPolaroid: (dataUrl) => {
+    mp.sendPolaroidPin(dataUrl);
+    gameModes.award(10, 5);
+  },
+  onSensitivityChange: (v) => { touchControls.sensitivity = v; },
   onGraphicsChange: (quality) => {
     if (quality === 'low') {
       renderer.setPixelRatio(1.0);
@@ -446,6 +499,7 @@ const controller = new PlayerController(
   () => hud.toggleDirectory(),
   () => {
     if (hud.isModalOpen()) { hud.closeModal(); return; }
+    if (highlights.inLocker) { highlights.inLocker = null; student.mesh.visible = !controller.firstPerson; return; }
     if (rooftopSystem.telescopeActive) { rooftopSystem.toggleTelescope(false); return; }
     if (busSystem.localSeat) { busSystem.exitSeat(controller); return; }
     if (seatedSeat) { seatSystem.stand(); return; }
@@ -606,8 +660,12 @@ function animate(now) {
     controller.yaw += lookDelta.dYaw;
     controller.pitch = Math.max(-1.1, Math.min(0.85, controller.pitch + lookDelta.dPitch));
     if (touchControls.consumeButton('jump')) controller.requestJump = true;
+    if (touchControls.consumeButton('useItem')) {
+      hotbar.useActiveItem({ controller, phone, sandbox, onAwardXp: (x, c) => gameModes.award(x, c) });
+    }
     if (touchControls.consumeButton('interact')) {
-      if (rooftopSystem.telescopeActive) rooftopSystem.toggleTelescope(false);
+      if (highlights.inLocker) { highlights.inLocker = null; student.mesh.visible = !controller.firstPerson; }
+      else if (rooftopSystem.telescopeActive) rooftopSystem.toggleTelescope(false);
       else if (busSystem.localSeat) busSystem.exitSeat(controller);
       else if (seatedSeat) seatSystem.stand();
       else {
@@ -627,12 +685,14 @@ function animate(now) {
 
   const blockingModal = hud.isModalOpen() || volleyball.isTeamModalOpen() || smartboardOS.isOpen || receptionPC.isOpen || !joinOverlay.classList.contains('hidden');
   controller.paused = blockingModal;
-  controller.skipMove = Boolean(busSystem.localSeat || rooftopSystem.ziplineProgress >= 0);
-  controller.speedMultiplier = sandbox.speedBuff;
+  controller.skipMove = Boolean(busSystem.localSeat || rooftopSystem.ziplineProgress >= 0 || highlights.inLocker);
+  controller.gravityScale = highlights.getGravityScale();
+  controller.speedMultiplier = sandbox.speedBuff * (hotbar.skateboardOn ? 2.0 : 1.0);
   controller.jumpMultiplier = sandbox.jumpBuff;
   controller.emoteOverride = sandbox.activeEmote;
 
   if (!seatedSeat) {
+    if (controller.requestJump && hotbar.skateboardOn && controller.grounded) hotbar.triggerJumpTrick();
     controller.update(dt);
     if (controller.isMoving || !controller.grounded) sandbox.activeEmote = null;
   } else {
@@ -680,24 +740,43 @@ function animate(now) {
   }
 
   const timeSec = now * 0.001;
-  dayNight.update(Date.now());
+  const nowMs = Date.now();
+  dayNight.update(nowMs);
+  const sched = dayNight.getScheduleInfo(nowMs);
+  const timeEl = document.getElementById('hud-school-time');
+  if (timeEl) timeEl.textContent = `${sched.clockStr} • ${sched.label}`;
+
   if (currentZone === 'school') {
     updateRoomLights(controller.position, dayNight.nightFactor);
-    const banishRes = nightHorror.update(dt, timeSec, dayNight.nightFactor, controller.position, controller.yaw, flashlightOn);
+    const banishRes = nightHorror.update(dt, timeSec, dayNight.nightFactor, controller.position, controller.yaw, flashlightOn, Boolean(highlights.inLocker));
     if (banishRes?.banishedPos) {
       particlePool.burstGhostBanish(banishRes.banishedPos);
       audio.playHoopScore();
       mp.sendGhostBanished();
-      sandbox.showPaAnnouncement('GHOST BANISHED!', '+10 Ghost Hunter Points awarded!');
+      gameModes.award(25, 10);
+      sandbox.showPaAnnouncement('GHOST BANISHED!', '+10 Ghost Hunter Points & +25 XP!');
+    }
+    if (banishRes?.caught) {
+      gameModes.onGhostCaught(controller);
     }
     volleyball.tick(dt);
     bisleriDelivery.tick(dt);
+    highlights.tick(dt, timeSec, controller, student);
+    const ptEvent = livingSchool.tick(dt, timeSec, dayNight.nightFactor, controller.position, Boolean(highlights.inLocker || busSystem.localSeat), sched);
+    if (ptEvent === 'caught_detention') {
+      controller.teleport(-1.2, 0, 18.2, 0);
+      gameModes.startDetention();
+    }
     updateFans(timeSec);
     updateFlag(timeSec);
     updateCctvLeds(timeSec);
   } else if (undergroundLevel) {
     undergroundLevel.tick(dt, timeSec, controller.position);
   }
+
+  hotbar.tick(dt, highlights.getGravityScale(), (pos, isLocal) => livingSchool.checkBalloonHit(pos, isLocal));
+  gameModes.tick(dt, controller, remoteP.players, mp.selfId, dayNight.nightFactor > 0.45);
+  document.getElementById('alarm-flash')?.classList.toggle('hidden', !highlights.fireAlarm);
 
   weatherSystem.tick(dt, controller.position, currentZone === 'underground');
   if (weatherSystem.lightningFlash > 0) {

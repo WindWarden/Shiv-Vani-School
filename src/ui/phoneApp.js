@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 export class InGamePhone {
-  constructor(scene, renderer, { onOpenMap, onOpenDirectory, onOpenChat, onToggleFlashlight, onCameraSnap, onCallBisleri, onGraphicsChange, onWeatherChange, onLaunchFireworks }) {
+  constructor(scene, renderer, { onOpenMap, onOpenDirectory, onOpenChat, onToggleFlashlight, onCameraSnap, onCallBisleri, onGraphicsChange, onWeatherChange, onLaunchFireworks, onPinPolaroid, onSensitivityChange }) {
     this.scene = scene;
     this.renderer = renderer;
     this.onOpenMap = onOpenMap;
@@ -13,6 +13,8 @@ export class InGamePhone {
     this.onGraphicsChange = onGraphicsChange;
     this.onWeatherChange = onWeatherChange;
     this.onLaunchFireworks = onLaunchFireworks;
+    this.onPinPolaroid = onPinPolaroid;
+    this.onSensitivityChange = onSensitivityChange;
 
     this.isOpen = false;
     this.activeApp = 'home'; // 'home' | 'camera' | 'contacts' | 'graphics'
@@ -102,13 +104,36 @@ export class InGamePhone {
       }
     });
 
-    document.querySelectorAll('.gfx-btn').forEach((btn) => {
+    document.querySelectorAll('.gfx-btn[data-quality]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.gfx-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.gfx-btn[data-quality]').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         this.onGraphicsChange?.(btn.dataset.quality);
       });
     });
+
+    const pinBtn = document.getElementById('phone-pin-polaroid');
+    pinBtn?.addEventListener('click', () => {
+      if (!this.camCanvas) return;
+      const tmp = document.createElement('canvas');
+      tmp.width = 160;
+      tmp.height = 120;
+      tmp.getContext('2d').drawImage(this.camCanvas, 0, 0, 160, 120);
+      const dataUrl = tmp.toDataURL('image/jpeg', 0.65);
+      this.onPinPolaroid?.(dataUrl);
+      pinBtn.textContent = 'Pinned!';
+      setTimeout(() => { pinBtn.textContent = '📌 Pin'; }, 2000);
+    });
+
+    const sensSlider = document.getElementById('phone-cam-sens');
+    if (sensSlider) {
+      sensSlider.value = localStorage.getItem('sv_cam_sens') || '1.0';
+      sensSlider.addEventListener('input', () => {
+        const v = Number(sensSlider.value) || 1.0;
+        localStorage.setItem('sv_cam_sens', String(v));
+        this.onSensitivityChange?.(v);
+      });
+    }
   }
 
   toggle(force) {
