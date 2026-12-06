@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   CAMPUS_ROOMS,
   FLOOR_HEIGHT,
@@ -624,6 +625,37 @@ export function buildCampusStructure(scene, matLib, physics, onInteract) {
     acInst.setMatrixAt(i, dummy.matrix);
   });
   group.add(acInst);
+
+  // Aggressive draw-call merging by material (< 70 draw calls total for 60 FPS on mobile)
+  const buckets = new Map();
+  const toRemove = [];
+  group.updateMatrixWorld(true);
+  for (const child of group.children) {
+    if (!child.isMesh || child.isInstancedMesh) continue;
+    const mat = child.material;
+    if (!mat || Array.isArray(mat)) continue;
+    const g = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone();
+    g.applyMatrix4(child.matrix);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (!g.attributes.uv) {
+      const cnt = g.attributes.position.count;
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(cnt * 2), 2));
+    }
+    if (!buckets.has(mat)) buckets.set(mat, { geos: [], cast: child.castShadow, recv: child.receiveShadow });
+    buckets.get(mat).geos.push(g);
+    toRemove.push(child);
+  }
+  for (const c of toRemove) group.remove(c);
+  for (const [mat, b] of buckets) {
+    const merged = mergeGeometries(b.geos, false);
+    if (merged) {
+      const m = new THREE.Mesh(merged, mat);
+      m.castShadow = b.cast;
+      m.receiveShadow = b.recv;
+      group.add(m);
+    }
+    for (const g of b.geos) g.dispose();
+  }
 
   scene.add(group);
   const updateCctvLeds = (timeSec) => {

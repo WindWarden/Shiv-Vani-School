@@ -528,6 +528,11 @@ export class AudioManager {
     this._beep(180, 'sine', 0.11, 0.18, 0.09, false);
   }
 
+  playWalkieSquelch() {
+    this._playNoiseBurst(0.12, 2400, 0.16);
+    setTimeout(() => this._beep(1450, 'square', 0.05, 0.08, 0.04, false), 90);
+  }
+
   updateFireAlarm(active, dt) {
     if (!active || !this._ctx || this._ctx.state !== 'running') return;
     this._alarmTimer = (this._alarmTimer || 0) - dt;

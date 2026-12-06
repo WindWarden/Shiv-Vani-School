@@ -115,12 +115,25 @@ function buildCampusGraph() {
     const podZ = cz + fd.fz * (rd * 0.28);
     nodes[inKey] = { x: cx, y: fy, z: cz, links: [doorKey] };
 
+    // 6 unique desk seats inside classroom (zero student stacking)
+    const spanX = rw - 2.0;
+    const spanZ = rd - 2.2;
+    const seats = [];
+    for (const row of [-1, 0, 1]) {
+      for (const col of [-1, 1]) {
+        const dx = cx + col * (spanX * 0.33);
+        const dz = cz + row * (spanZ * 0.28) - fd.fz * 0.45;
+        seats.push({ x: dx - 0.25, y: fy, z: dz - fd.fz * 0.38, yaw: fd.rotY });
+      }
+    }
+
     roomMeta[r.id] = {
       room: r,
       doorKey,
       inKey,
       podium: { x: podX, y: fy, z: podZ, yaw: fd.rotY + Math.PI },
-      seatPos: { x: cx - 0.35, y: fy, z: cz - fd.fz * 0.45, yaw: fd.rotY }
+      seatPos: seats[0],
+      seats
     };
   }
 
@@ -298,9 +311,13 @@ export class LivingSchoolSystem {
         curNode: sn,
         targetNode: 'courtyard',
         assignedRoomId: roomIds[i % roomIds.length],
-        offset: { x: ((i % 5) - 2) * 0.65, z: (Math.floor(i / 5) - 1.5) * 0.65 },
+        seatIndex: Math.floor(i / roomIds.length) % 6,
+        offset: { x: ((i % 5) - 2) * 0.85, z: (Math.floor(i / 5) - 1.5) * 0.85 },
         spd: 2.0 + (i % 4) * 0.22,
         stunTimer: 0,
+        stuckTimer: 0,
+        lastX: p.x,
+        lastZ: p.z,
         isMonitor: i < 4,
         isBusRider: i % 3 === 0,
         despawned: false,
@@ -324,7 +341,10 @@ export class LivingSchoolSystem {
         offset: { x: (i - 1.5) * 0.5, z: 0 },
         spd: 2.35,
         pose: 'stand',
-        closedDoorFor: null
+        closedDoorFor: null,
+        stuckTimer: 0,
+        lastX: sp.x,
+        lastZ: sp.z
       });
     }
 
@@ -414,6 +434,43 @@ export class LivingSchoolSystem {
     this._chaseTimer = 15.0;
   }
 
+  getFightAlert() {
+    if (!this._fightState) return null;
+    const pos = this._fightState.a.root.position;
+    return { active: true, x: pos.x, y: pos.y, z: pos.z, stage: this._fightState.stage };
+  }
+
+  reportFight(playerPos) {
+    if (!this._fightState || this._fightState.reported) return false;
+    const pt = this.ptSir.root.position;
+    if (Math.hypot(pt.x - playerPos.x, pt.z - playerPos.z) < 4.0) {
+      this._fightState.reported = true;
+      this.audio?.playWhistle();
+      this._showNpcBubble(this.ptSir, 'Main abhi aata hoon!', 3.0);
+      this._fightState.timer = 0.2; // PT Sir breaks it up immediately
+      return true;
+    }
+    return false;
+  }
+
+  getSuspicionRate(playerPos, sched) {
+    if (!sched || sched.phaseId !== 'period' || sched.inTransition) return 0;
+    // Check if player is near PT Sir or any Teacher in corridors (< 11m, same floor)
+    const checkList = [this.ptSir, ...this.teachers];
+    for (const npc of checkList) {
+      if (!npc.root.visible) continue;
+      const dy = Math.abs(npc.root.position.y - playerPos.y);
+      if (dy > 2.2) continue;
+      const d = Math.hypot(npc.root.position.x - playerPos.x, npc.root.position.z - playerPos.z);
+      if (d < 10.5) {
+        if (!this.physics || this.physics.hasLineOfSight(npc.root.position.x, npc.root.position.y + 1.2, npc.root.position.z, playerPos.x, playerPos.y + 1.2, playerPos.z)) {
+          return d < 5.0 ? 0.35 : 0.18;
+        }
+      }
+    }
+    return 0;
+  }
+
   checkBalloonHit(ballPos, isLocal) {
     for (const s of this.students) {
       if (!s.root.visible) continue;
@@ -479,9 +536,14 @@ export class LivingSchoolSystem {
         tx = meta.podium.x;
         tz = meta.podium.z;
       } else {
-        tx = meta.seatPos.x + (npc.offset.x * 0.4);
-        tz = meta.seatPos.z + (npc.offset.z * 0.35);
+        const seat = meta.seats?.[npc.seatIndex % meta.seats.length] || meta.seatPos;
+        tx = seat.x;
+        tz = seat.z;
       }
+    } else if (nextKey.startsWith('st')) {
+      // 2-lane stair offset: Left = Up, Right = Down
+      const goingUp = ty >= npc.root.position.y;
+      tz += goingUp ? -0.35 : 0.35;
     } else if (nextKey === npc.targetNode) {
       tx += npc.offset.x;
       tz += npc.offset.z;
@@ -491,6 +553,21 @@ export class LivingSchoolSystem {
     const dy = ty - npc.root.position.y;
     const dz = tz - npc.root.position.z;
     const d = Math.hypot(dx, dy, dz);
+
+    // 3-second stuck recovery
+    const moved = Math.hypot(npc.root.position.x - (npc.lastX ?? npc.root.position.x), npc.root.position.z - (npc.lastZ ?? npc.root.position.z));
+    if (moved < 0.02 && d >= 0.32) {
+      npc.stuckTimer = (npc.stuckTimer || 0) + dt;
+      if (npc.stuckTimer >= 3.0) {
+        npc.stuckTimer = 0;
+        npc.curNode = nextKey;
+        return;
+      }
+    } else {
+      npc.stuckTimer = 0;
+    }
+    npc.lastX = npc.root.position.x;
+    npc.lastZ = npc.root.position.z;
 
     if (d < 0.32) {
       npc.curNode = nextKey;
@@ -623,8 +700,9 @@ export class LivingSchoolSystem {
     for (const p of this.parents) p.root.visible = showParents;
     for (const v of this.vehicles) v.visible = showParents;
 
-    // 1. Update Students (30m Animation LOD)
-    for (const s of this.students) {
+    // 1. Update Students (30m Animation LOD + soft 0.7m horizontal separation)
+    for (let i = 0; i < this.students.length; i++) {
+      const s = this.students[i];
       if (!showStudents || s.despawned) {
         s.root.visible = false;
         continue;
@@ -637,6 +715,22 @@ export class LivingSchoolSystem {
       }
       const near = s.root.position.distanceToSquared(playerPos) < 900;
       this._moveNpcAlongGraph(s, dt, timeSec, near, false);
+      if (s.pose === 'walk') {
+        for (let j = 0; j < this.students.length; j++) {
+          if (i === j) continue;
+          const o = this.students[j];
+          if (!o.root.visible || o.pose !== 'walk') continue;
+          if (Math.abs(o.root.position.y - s.root.position.y) > 1.0) continue;
+          const sx = s.root.position.x - o.root.position.x;
+          const sz = s.root.position.z - o.root.position.z;
+          const sd = Math.hypot(sx, sz);
+          if (sd > 0.01 && sd < 0.7) {
+            const push = (0.7 - sd) * 1.8 * dt;
+            s.root.position.x += (sx / sd) * push;
+            s.root.position.z += (sz / sd) * push;
+          }
+        }
+      }
       if (phaseId === 'dispersal' && (s.curNode === 'gate' || s.curNode === 'backGate' || s.curNode === 'busBay')) {
         s.despawned = true;
       }
@@ -670,7 +764,7 @@ export class LivingSchoolSystem {
       }
     }
 
-    // 5. Washroom Fights & PT Sir Bust
+    // 5. Washroom Fights & PT Sir Bust + Pre-Fight Minimap/HUD Alert
     if (showStudents && (sched?.inTransition || phaseId === 'recess') && !this._fightState) {
       this._fightCooldown -= dt;
       if (this._fightCooldown <= 0) {
@@ -680,7 +774,8 @@ export class LivingSchoolSystem {
         a.targetNode = 'washroom';
         b.targetNode = 'washroom';
         this._showNpcBubble(a, 'Tu washroom aa!', 3.0);
-        this._fightState = { a, b, stage: 'walk', timer: 14 };
+        this._fightState = { a, b, stage: 'walk', timer: 14, reported: false };
+        this.onPaBanner?.('⚠️ RUMOR', 'Two students heading to Ground Washroom for a fight!');
       }
     }
     if (this._fightState) {

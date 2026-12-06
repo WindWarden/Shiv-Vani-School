@@ -183,4 +183,33 @@ export class PhysicsWorld {
     }
     return true;
   }
+
+  /**
+   * Returns closest intersection factor t in [0.18..1.0] along segment A -> B for 3rd-person camera wall-push.
+   */
+  clipCameraSegment(ax, ay, az, bx, by, bz) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const dz = bz - az;
+    const invDx = Math.abs(dx) > 1e-6 ? 1 / dx : 1e9;
+    const invDy = Math.abs(dy) > 1e-6 ? 1 / dy : 1e9;
+    const invDz = Math.abs(dz) > 1e-6 ? 1 / dz : 1e9;
+
+    let bestT = 1.0;
+    for (const c of this.colliders) {
+      if (!c.active || c.maxY - c.minY < 1.1) continue;
+      const t1 = (c.minX - ax) * invDx;
+      const t2 = (c.maxX - ax) * invDx;
+      const t3 = (c.minY - ay) * invDy;
+      const t4 = (c.maxY - ay) * invDy;
+      const t5 = (c.minZ - az) * invDz;
+      const t6 = (c.maxZ - az) * invDz;
+      const tmin = Math.max(Math.min(t1, t2), Math.min(t3, t4), Math.min(t5, t6));
+      const tmax = Math.min(Math.max(t1, t2), Math.max(t3, t4), Math.max(t5, t6));
+      if (tmax >= 0 && tmin <= tmax && tmin >= 0.02 && tmin < bestT) {
+        bestT = tmin;
+      }
+    }
+    return Math.max(0.18, bestT - 0.08);
+  }
 }

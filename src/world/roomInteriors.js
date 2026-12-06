@@ -625,6 +625,27 @@ export function buildRoomInteriors(scene, matLib, physics, onInteract, onLightTo
   const fanInst = new THREE.InstancedMesh(fanBladeGeo, matLib.whitePillar, fanBladeGroups.length * 2);
   group.add(fanInst);
 
+  // Group per-room props by floor for Floor-Level Interior Culling (hide floors 2+ away)
+  const floorGroups = [new THREE.Group(), new THREE.Group(), new THREE.Group(), new THREE.Group()];
+  const toBucket = [];
+  for (const ch of group.children) {
+    if (ch.isInstancedMesh) continue;
+    toBucket.push(ch);
+  }
+  for (const ch of toBucket) {
+    const f = Math.max(0, Math.min(3, Math.floor((ch.position.y + 0.5) / 4.2)));
+    group.remove(ch);
+    floorGroups[f].add(ch);
+  }
+  for (const fg of floorGroups) group.add(fg);
+
+  const updateFloorCulling = (playerY) => {
+    const pf = Math.max(0, Math.min(3, Math.floor((playerY + 0.5) / 4.2)));
+    for (let f = 0; f < 4; f++) {
+      floorGroups[f].visible = Math.abs(f - pf) <= 1;
+    }
+  };
+
   scene.add(group);
 
   const updateFans = (timeSec) => {
@@ -678,5 +699,5 @@ export function buildRoomInteriors(scene, matLib, physics, onInteract, onLightTo
     }
   };
 
-  return { group, updateFans, setRoomLight, updateRoomLights };
+  return { group, updateFans, setRoomLight, updateRoomLights, updateFloorCulling };
 }

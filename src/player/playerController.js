@@ -31,6 +31,15 @@ export class PlayerController {
     this.emoteOverride = null;
     this.skipMove = false;
 
+    // Pre-allocated scratch vectors (zero-GC render loop)
+    this._fwd = new THREE.Vector3();
+    this._right = new THREE.Vector3();
+    this._move = new THREE.Vector3();
+    this._eyePos = new THREE.Vector3();
+    this._lookDir = new THREE.Vector3();
+    this._camOffset = new THREE.Vector3();
+    this._camDesired = new THREE.Vector3();
+
     this._bindEvents();
   }
 
@@ -85,9 +94,9 @@ export class PlayerController {
     if (this.paused) return;
     const clampedDt = Math.min(dt, 0.05);
 
-    const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-    const move = new THREE.Vector3();
+    const forward = this._fwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    const right = this._right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const move = this._move.set(0, 0, 0);
 
     // Keyboard movement
     if (this.keys['KeyW'] || this.keys['ArrowUp']) move.add(forward);
@@ -97,8 +106,8 @@ export class PlayerController {
 
     // Touch joystick override
     if (this.touchMove) {
-      move.add(forward.clone().multiplyScalar(-this.touchMove.y));
-      move.add(right.clone().multiplyScalar(this.touchMove.x));
+      move.addScaledVector(forward, -this.touchMove.y);
+      move.addScaledVector(right, this.touchMove.x);
     }
 
     this.sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) ||
@@ -125,9 +134,9 @@ export class PlayerController {
         }
       }
 
-      // Jump
+      // Strict Grounded Jump (no mid-air double jump / flying)
       if ((this.requestJump || this.keys['Space']) && this.grounded) {
-        this.velocityY = 5.6 * (this.jumpMultiplier || 1.0);
+        this.velocityY = 7.4 * (this.jumpMultiplier || 1.0);
         this.grounded = false;
       }
       this.requestJump = false;
@@ -137,7 +146,7 @@ export class PlayerController {
           this.position.x += move.x * moveSpeed * subDt;
           this.position.z += move.z * moveSpeed * subDt;
         }
-        this.velocityY -= 16.5 * (this.gravityScale || 1.0) * subDt;
+        this.velocityY -= 24.0 * (this.gravityScale || 1.0) * subDt;
         this.position.y += this.velocityY * subDt;
 
         this.physics.resolveHorizontal(this.position, 0.34, 1.65);
@@ -163,17 +172,26 @@ export class PlayerController {
     const animState = this.skipMove ? 'sit' : (!this.grounded ? 'jump' : (this.isMoving ? (this.sprinting ? 'sprint' : 'walk') : (this.emoteOverride || 'idle')));
     this.character.animate(clampedDt, horizSpeed, animState);
 
-    // Camera
-    const eyePos = new THREE.Vector3(this.position.x, this.position.y + 1.52, this.position.z);
+    // Camera (zero-GC + 3rd-person wall clip push)
+    const eyePos = this._eyePos.set(this.position.x, this.position.y + 1.52, this.position.z);
     if (this.firstPerson) {
       this.camera.position.copy(eyePos);
-      const lookDir = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
-      this.camera.lookAt(eyePos.clone().add(lookDir));
+      this._lookDir.set(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
+      this._camDesired.copy(eyePos).add(this._lookDir);
+      this.camera.lookAt(this._camDesired);
     } else {
       const camDist = 3.2;
-      const offset = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch) * camDist, Math.max(-0.3, -Math.sin(this.pitch) * camDist) + 0.55, Math.cos(this.yaw) * Math.cos(this.pitch) * camDist);
-      const desired = eyePos.clone().add(offset);
+      this._camOffset.set(
+        Math.sin(this.yaw) * Math.cos(this.pitch) * camDist,
+        Math.max(-0.3, -Math.sin(this.pitch) * camDist) + 0.55,
+        Math.cos(this.yaw) * Math.cos(this.pitch) * camDist
+      );
+      const desired = this._camDesired.copy(eyePos).add(this._camOffset);
       desired.y = Math.max(this.position.y + 0.45, desired.y);
+      const clipT = this.physics.clipCameraSegment(eyePos.x, eyePos.y, eyePos.z, desired.x, desired.y, desired.z);
+      if (clipT < 0.99) {
+        desired.lerpVectors(eyePos, desired, clipT);
+      }
       this.camera.position.lerp(desired, Math.min(1, clampedDt * 18));
       this.camera.lookAt(eyePos.x, eyePos.y + 0.1, eyePos.z);
     }

@@ -32,6 +32,7 @@ import { HotbarSystem } from './systems/hotbarSystem.js';
 import { HighlightFeatures } from './systems/highlightFeatures.js';
 import { LivingSchoolSystem } from './world/livingSchool.js';
 import { GameModesSystem } from './systems/gameModes.js';
+import { SpecialFeatures } from './systems/specialFeatures.js';
 
 const isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || window.innerWidth < 768;
 
@@ -69,11 +70,11 @@ fetch('/api/version', { cache: 'no-store' })
 
 // ==================== RENDERER ====================
 const canvas = document.getElementById('game-canvas');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: window.devicePixelRatio < 2, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2.0));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.0));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !isMobile;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
@@ -130,7 +131,7 @@ const bisleriDelivery = new BisleriDeliverySystem(scene);
 
 const { group: extGroup, updateFlag } = buildCampusExterior(scene, matLib, physics, onInteractModal, dayNight, audio);
 const { group: structGroup, updateCctvLeds } = buildCampusStructure(scene, matLib, physics, onInteractModal);
-const { group: intGroup, updateFans, setRoomLight, updateRoomLights } = buildRoomInteriors(
+const { group: intGroup, updateFans, setRoomLight, updateRoomLights, updateFloorCulling } = buildRoomInteriors(
   scene,
   matLib,
   physics,
@@ -353,6 +354,7 @@ const sandbox = new SandboxActivities(scene, physics, audio, particlePool, mp, o
 const highlights = new HighlightFeatures(scene, physics, audio, particlePool, mp, onInteractModal, () => hud?.closeModal());
 const livingSchool = new LivingSchoolSystem(scene, audio, busSystem, (title, msg) => sandbox.showPaAnnouncement(title, msg), physics);
 const gameModes = new GameModesSystem(mp, audio, onInteractModal, () => hud?.closeModal());
+const special = new SpecialFeatures(scene, camera, physics, audio, (t, m) => sandbox.showPaAnnouncement(t, m), (x, c) => gameModes.award(x, c));
 highlights.onAlarmTriggered = () => livingSchool.alertPtSir();
 
 // ==================== SEAT SYSTEM ====================
@@ -406,7 +408,7 @@ document.getElementById('btn-bus-horn')?.addEventListener('click', () => {
   if (busSystem.localSeat === 'driver') busSystem.triggerHorn();
 });
 
-const hotbar = new HotbarSystem(scene, physics, audio, particlePool, mp, student);
+const hotbar = new HotbarSystem(audio);
 document.getElementById('btn-modes-toggle')?.addEventListener('click', () => gameModes.openModal());
 
 // Prevent mobile virtual keyboard flicker / camera drag when typing in inputs
@@ -425,7 +427,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'Digit3') hotbar.selectSlot(2);
   else if (e.code === 'Digit4') hotbar.selectSlot(3);
   else if (e.code === 'Digit5') hotbar.selectSlot(4);
-  else if (e.code === 'KeyQ') hotbar.useActiveItem({ controller, phone, sandbox, onAwardXp: (x, c) => gameModes.award(x, c) });
+  else if (e.code === 'KeyQ') hotbar.useActiveItem({ controller, phone, sandbox, special, nightHorror, isNight: dayNight.nightFactor > 0.45, onAwardXp: (x, c) => gameModes.award(x, c) });
   else if (e.code === 'KeyB') {
     toggleEmoteWheel();
   } else if (e.code === 'KeyG') {
@@ -468,6 +470,7 @@ const phone = new InGamePhone(scene, renderer, {
     gameModes.award(10, 5);
   },
   onSensitivityChange: (v) => { touchControls.sensitivity = v; },
+  onThermalPulse: () => special.pulseFuseBoxes(),
   onGraphicsChange: (quality) => {
     if (quality === 'low') {
       renderer.setPixelRatio(1.0);
@@ -661,10 +664,12 @@ function animate(now) {
     controller.pitch = Math.max(-1.1, Math.min(0.85, controller.pitch + lookDelta.dPitch));
     if (touchControls.consumeButton('jump')) controller.requestJump = true;
     if (touchControls.consumeButton('useItem')) {
-      hotbar.useActiveItem({ controller, phone, sandbox, onAwardXp: (x, c) => gameModes.award(x, c) });
+      hotbar.useActiveItem({ controller, phone, sandbox, special, nightHorror, isNight: dayNight.nightFactor > 0.45, onAwardXp: (x, c) => gameModes.award(x, c) });
     }
     if (touchControls.consumeButton('interact')) {
-      if (highlights.inLocker) { highlights.inLocker = null; student.mesh.visible = !controller.firstPerson; }
+      if (special.droneActive) special.toggleDrone(controller.position, controller.yaw);
+      else if (livingSchool.reportFight(controller.position)) { gameModes.award(25, 10); sandbox.showPaAnnouncement('REPORTED FIGHT', '+25 Discipline XP!'); }
+      else if (highlights.inLocker) { highlights.inLocker = null; student.mesh.visible = !controller.firstPerson; }
       else if (rooftopSystem.telescopeActive) rooftopSystem.toggleTelescope(false);
       else if (busSystem.localSeat) busSystem.exitSeat(controller);
       else if (seatedSeat) seatSystem.stand();
@@ -685,14 +690,22 @@ function animate(now) {
 
   const blockingModal = hud.isModalOpen() || volleyball.isTeamModalOpen() || smartboardOS.isOpen || receptionPC.isOpen || !joinOverlay.classList.contains('hidden');
   controller.paused = blockingModal;
-  controller.skipMove = Boolean(busSystem.localSeat || rooftopSystem.ziplineProgress >= 0 || highlights.inLocker);
+  controller.skipMove = Boolean(busSystem.localSeat || rooftopSystem.ziplineProgress >= 0 || highlights.inLocker || special.droneActive);
   controller.gravityScale = highlights.getGravityScale();
-  controller.speedMultiplier = sandbox.speedBuff * (hotbar.skateboardOn ? 2.0 : 1.0);
+  controller.speedMultiplier = sandbox.speedBuff;
   controller.jumpMultiplier = sandbox.jumpBuff;
   controller.emoteOverride = sandbox.activeEmote;
 
-  if (!seatedSeat) {
-    if (controller.requestJump && hotbar.skateboardOn && controller.grounded) hotbar.triggerJumpTrick();
+  if (special.droneActive) {
+    if (touchControls.enabled) {
+      const l = touchControls.flushLook();
+      special.droneYaw += l.dYaw;
+      special.dronePitch = Math.max(-1.0, Math.min(0.9, special.dronePitch + l.dPitch));
+    } else {
+      special.droneYaw = controller.yaw;
+      special.dronePitch = controller.pitch;
+    }
+  } else if (!seatedSeat) {
     controller.update(dt);
     if (controller.isMoving || !controller.grounded) sandbox.activeEmote = null;
   } else {
@@ -747,6 +760,7 @@ function animate(now) {
   if (timeEl) timeEl.textContent = `${sched.clockStr} • ${sched.label}`;
 
   if (currentZone === 'school') {
+    updateFloorCulling(controller.position.y);
     updateRoomLights(controller.position, dayNight.nightFactor);
     const banishRes = nightHorror.update(dt, timeSec, dayNight.nightFactor, controller.position, controller.yaw, flashlightOn, Boolean(highlights.inLocker));
     if (banishRes?.banishedPos) {
@@ -774,7 +788,18 @@ function animate(now) {
     undergroundLevel.tick(dt, timeSec, controller.position);
   }
 
-  hotbar.tick(dt, highlights.getGravityScale(), (pos, isLocal) => livingSchool.checkBalloonHit(pos, isLocal));
+  const droneInput = {
+    x: (controller.keys['KeyD'] || controller.keys['ArrowRight'] ? 1 : 0) - (controller.keys['KeyA'] || controller.keys['ArrowLeft'] ? 1 : 0) + (controller.touchMove ? controller.touchMove.x : 0),
+    z: (controller.keys['KeyS'] || controller.keys['ArrowDown'] ? 1 : 0) - (controller.keys['KeyW'] || controller.keys['ArrowUp'] ? 1 : 0) + (controller.touchMove ? controller.touchMove.y : 0),
+    up: Boolean(controller.keys['Space']),
+    down: Boolean(controller.keys['ShiftLeft'] || controller.keys['ShiftRight'])
+  };
+  const suspRate = currentZone === 'school' ? livingSchool.getSuspicionRate(controller.position, sched) : 0;
+  const specEvt = special.tick(dt, timeSec, controller, droneInput, suspRate, Boolean(highlights.inLocker || seatedSeat));
+  if (specEvt === 'caught_bunking') {
+    controller.teleport(-1.2, 0, 18.2, 0);
+    gameModes.startDetention();
+  }
   gameModes.tick(dt, controller, remoteP.players, mp.selfId, dayNight.nightFactor > 0.45);
   document.getElementById('alarm-flash')?.classList.toggle('hidden', !highlights.fireAlarm);
 
@@ -820,12 +845,15 @@ function animate(now) {
   remoteP.tick(dt, currentZone);
   maybeBroadcastMove(now);
 
-  const specialPrompt = busSystem.getInteractPrompt(controller.position, controller.grounded) ||
-    rooftopSystem.getInteractPrompt(controller.position);
-  nearestInteractable = seatedSeat ? null : (specialPrompt ? { id: specialPrompt.type, label: specialPrompt.label } : controller.physics.findNearestInteractable(controller.position));
-  touchControls.highlightInteract(!!nearestInteractable);
+  if (!window._lastInteractCheck || now - window._lastInteractCheck > 100) {
+    window._lastInteractCheck = now;
+    const specialPrompt = busSystem.getInteractPrompt(controller.position, controller.grounded) ||
+      rooftopSystem.getInteractPrompt(controller.position);
+    nearestInteractable = seatedSeat ? null : (specialPrompt ? { id: specialPrompt.type, label: specialPrompt.label } : controller.physics.findNearestInteractable(controller.position));
+    touchControls.highlightInteract(!!nearestInteractable);
+  }
 
-  hud.update(controller.position, controller.yaw, controller.firstPerson, nearestInteractable, currentFps, remoteP.players, nightHorror.getActiveGhosts());
+  hud.update(controller.position, controller.yaw, controller.firstPerson, nearestInteractable, currentFps, remoteP.players, nightHorror.getActiveGhosts(), livingSchool.getFightAlert());
   phone.updateCameraFeed(now, controller.position, controller.yaw, controller.pitch, student.mesh);
   smartboardOS.tick(now);
   receptionPC.tick(now);

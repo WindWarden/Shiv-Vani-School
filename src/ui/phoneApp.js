@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 export class InGamePhone {
-  constructor(scene, renderer, { onOpenMap, onOpenDirectory, onOpenChat, onToggleFlashlight, onCameraSnap, onCallBisleri, onGraphicsChange, onWeatherChange, onLaunchFireworks, onPinPolaroid, onSensitivityChange }) {
+  constructor(scene, renderer, { onOpenMap, onOpenDirectory, onOpenChat, onToggleFlashlight, onCameraSnap, onCallBisleri, onGraphicsChange, onWeatherChange, onLaunchFireworks, onPinPolaroid, onSensitivityChange, onThermalPulse }) {
     this.scene = scene;
     this.renderer = renderer;
     this.onOpenMap = onOpenMap;
@@ -15,6 +15,7 @@ export class InGamePhone {
     this.onLaunchFireworks = onLaunchFireworks;
     this.onPinPolaroid = onPinPolaroid;
     this.onSensitivityChange = onSensitivityChange;
+    this.onThermalPulse = onThermalPulse;
 
     this.isOpen = false;
     this.activeApp = 'home'; // 'home' | 'camera' | 'contacts' | 'graphics'
@@ -82,6 +83,9 @@ export class InGamePhone {
     document.getElementById('app-weather')?.addEventListener('click', () => this.showApp('weather'));
     document.getElementById('app-fireworks')?.addEventListener('click', () => {
       this.onLaunchFireworks?.();
+    });
+    document.getElementById('app-thermal')?.addEventListener('click', () => {
+      this.onThermalPulse?.();
     });
     document.getElementById('app-gfx').addEventListener('click', () => this.showApp('graphics'));
 

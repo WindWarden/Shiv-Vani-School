@@ -243,7 +243,7 @@ export class CampusHUD {
     return { floor, zone, meta };
   }
 
-  update(pos, yaw, firstPerson, nearestInteractable, fps, remotePlayersMap, ghostsList) {
+  update(pos, yaw, firstPerson, nearestInteractable, fps, remotePlayersMap, ghostsList, fightAlert = null) {
     const loc = this.detectLocation(pos);
     const floorTxt = loc.customFloor || FLOOR_NAMES[loc.floor];
     const camTxt = firstPerson ? '1st Person (V)' : '3rd Person (V)';
@@ -268,11 +268,11 @@ export class CampusHUD {
     const now = performance.now();
     if (!this.minimapPanel.classList.contains('hidden') && (!this._lastMapDraw || now - this._lastMapDraw > 100)) {
       this._lastMapDraw = now;
-      this.drawMinimap(loc.floor, pos, yaw, remotePlayersMap, ghostsList);
+      this.drawMinimap(loc.floor, pos, yaw, remotePlayersMap, ghostsList, fightAlert);
     }
   }
 
-  drawMinimap(floor, pos, yaw, remotePlayersMap, ghostsList) {
+  drawMinimap(floor, pos, yaw, remotePlayersMap, ghostsList, fightAlert = null) {
     const ctx = this.mctx;
     const W = this.minimapCanvas.width, H = this.minimapCanvas.height;
     this.minimapTitle.textContent = `CAMPUS MAP — ${FLOOR_NAMES[floor].toUpperCase()}`;
@@ -323,6 +323,19 @@ export class CampusHUD {
           ctx.stroke();
         }
       }
+    }
+
+    // Pre-Fight / Fight Alert marker on minimap
+    if (fightAlert && fightAlert.active) {
+      const fp = toPx(fightAlert.x, fightAlert.z);
+      const pulse = 0.65 + Math.sin(performance.now() * 0.01) * 0.35;
+      ctx.fillStyle = `rgba(249, 115, 22, ${pulse})`;
+      ctx.beginPath();
+      ctx.arc(fp.px, fp.py, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 9px Arial';
+      ctx.fillText('⚠️ FIGHT', fp.px - 16, fp.py - 8);
     }
 
     // Player
