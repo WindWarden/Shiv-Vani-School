@@ -42,6 +42,9 @@ export class BusSystem {
     this.localSeat = null;
     this._syncTimer = 0;
     this._wheelSpin = 0;
+    this.timeFrozen = false;
+    this.busY = 0;
+    this.busVelY = 0;
 
     this.root = new THREE.Group();
     this.root.position.set(this.state.x, 0, this.state.z);
@@ -264,6 +267,7 @@ export class BusSystem {
   }
 
   tick(dt, input, controller, nightFactor) {
+    if (this.timeFrozen) return;
     // 1. Night headlight
     const hlOn = nightFactor > 0.35;
     this.headlight.intensity = hlOn ? 3.8 : 0;
@@ -351,9 +355,24 @@ export class BusSystem {
       this.state.steer = this.target.steer;
     }
 
-    // 3. Apply transform & wheel animations
-    this.root.position.set(this.state.x, 0, this.state.z);
+    // 3. Stunt Ramp launch on Palam-Dabri Road (-22.2, 25.5) & Apply transform
+    if (this.localSeat === 'driver' && this.busY <= 0.05 && Math.abs(this.state.speed) > 7.5 &&
+        Math.hypot(this.state.x - (-22.2), this.state.z - 25.5) < 2.6) {
+      this.busVelY = 8.5;
+      this.audio?.playBusHorn();
+    }
+    if (this.busY > 0 || this.busVelY > 0) {
+      this.busVelY -= 19.5 * dt;
+      this.busY += this.busVelY * dt;
+      if (this.busY <= 0) {
+        this.busY = 0;
+        this.busVelY = 0;
+      }
+    }
+
+    this.root.position.set(this.state.x, this.busY, this.state.z);
     this.root.rotation.y = this.state.yaw;
+    this.root.rotation.x = this.busY > 0.1 ? -this.busVelY * 0.035 : 0;
     this._wheelSpin += (this.state.speed / 0.42) * dt;
     for (const w of this._wheelMeshes) w.rotation.x = this._wheelSpin;
     for (const p of this._frontSteerPivots) p.rotation.y = this.state.steer * 0.65;

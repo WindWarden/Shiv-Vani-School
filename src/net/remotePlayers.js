@@ -85,6 +85,10 @@ export class RemotePlayers {
       entry.hasCrown = Boolean(data.hasCrown);
       entry.char.setCrown(entry.hasCrown);
     }
+    if (data.isHeadLeader !== undefined) entry.char.setSash(data.isHeadLeader);
+    if (data.isGhost !== undefined) entry.char.setGhostMode(data.isGhost);
+    if (data.disguise !== undefined) entry.char.setDisguise(data.disguise);
+    if (data.playerScale !== undefined) entry.char.setScale(data.playerScale);
   }
 
   showBubble(playerId, text) {

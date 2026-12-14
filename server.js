@@ -76,7 +76,8 @@ const worldState = {
   antiGravEndsAt: 0,
   fireAlarm: false,
   polaroids: [],   // capped at 6 pinned courtyard photos
-  hideSeek: { active: false, seekerId: null, startedAt: 0, endsAt: 0, tagged: [] }
+  hideSeek: { active: false, seekerId: null, startedAt: 0, endsAt: 0, tagged: [] },
+  election: { votes: {}, winnerId: null, winnerName: null }
 };
 
 function addSchoolLog(text) {
@@ -209,7 +210,8 @@ io.on('connection', (socket) => {
       antiGravEndsAt: worldState.antiGravEndsAt,
       fireAlarm: worldState.fireAlarm,
       polaroids: worldState.polaroids,
-      hideSeek: worldState.hideSeek
+      hideSeek: worldState.hideSeek,
+      election: worldState.election
     });
 
     socket.broadcast.emit('player:joined', player);
@@ -234,6 +236,10 @@ io.on('connection', (socket) => {
     p.onSkateboard = Boolean(data.onSkateboard);
     p.inLocker = Boolean(data.inLocker);
     p.rankTitle = String(data.rankTitle || 'Backbencher').slice(0, 20);
+    p.playerScale = Number(data.playerScale) || 1.0;
+    p.isGhost = Boolean(data.isGhost);
+    p.disguise = data.disguise || null;
+    p.isHeadLeader = Boolean(data.isHeadLeader);
     const prevZone = p.zone;
     p.zone = data.zone === 'underground' ? 'underground' : 'school';
     if (p.zone !== prevZone) {
@@ -245,7 +251,8 @@ io.on('connection', (socket) => {
       x: p.x, y: p.y, z: p.z, yaw: p.yaw,
       anim: p.anim, seatId: p.seatId, heldItem: p.heldItem, zone: p.zone,
       phoneOpen: p.phoneOpen, flashlightOn: p.flashlightOn, hasCrown: p.hasCrown,
-      onSkateboard: p.onSkateboard, inLocker: p.inLocker, rankTitle: p.rankTitle
+      onSkateboard: p.onSkateboard, inLocker: p.inLocker, rankTitle: p.rankTitle,
+      playerScale: p.playerScale, isGhost: p.isGhost, disguise: p.disguise, isHeadLeader: p.isHeadLeader
     });
   });
 
@@ -378,6 +385,41 @@ io.on('connection', (socket) => {
         hs.active = false;
       }
       io.emit('hideseek:updated', hs);
+    }
+  });
+
+  socket.on('election:vote', ({ candidateId }) => {
+    if (!candidateId || !worldState.players.has(candidateId)) return;
+    worldState.election.votes[socket.id] = candidateId;
+    const tally = {};
+    for (const cid of Object.values(worldState.election.votes)) {
+      tally[cid] = (tally[cid] || 0) + 1;
+    }
+    let bestId = null, bestCnt = 0;
+    for (const [cid, cnt] of Object.entries(tally)) {
+      if (cnt > bestCnt) { bestCnt = cnt; bestId = cid; }
+    }
+    worldState.election.winnerId = bestId;
+    worldState.election.winnerName = bestId ? (worldState.players.get(bestId)?.name || 'Leader') : null;
+    io.emit('election:updated', worldState.election);
+  });
+
+  socket.on('drill:trigger', () => {
+    const p = worldState.players.get(socket.id);
+    addSchoolLog(`${p?.name || 'Principal'} triggered School Evacuation Drill!`);
+    io.emit('drill:triggered', { by: p?.name || 'Principal' });
+  });
+
+  socket.on('rocket:launch', () => {
+    const p = worldState.players.get(socket.id);
+    addSchoolLog(`${p?.name || 'Student'} launched the Rooftop ISRO Rocket!`);
+    io.emit('rocket:launched', { by: p?.name || 'Student' });
+  });
+
+  socket.on('disguise:tag', ({ targetId }) => {
+    const p = worldState.players.get(socket.id);
+    if (targetId && worldState.players.has(targetId)) {
+      io.to(targetId).emit('disguise:detained', { by: p?.name || 'PT Sir' });
     }
   });
 

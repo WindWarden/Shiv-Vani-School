@@ -58,6 +58,7 @@
           <button id="btn-emote-toggle" class="icon-fab" title="Emote Wheel (B)">💃</button>
           <button id="btn-plane-toggle" class="icon-fab" title="Throw Paper Plane (G)">✈️</button>
           <button id="btn-modes-toggle" class="icon-fab" title="Game Modes &amp; Ranks" style="background:rgba(124,58,237,0.85);">🎮</button>
+          <button id="btn-timewatch" class="icon-fab hidden" title="1981 Time-Freeze Watch" style="background:rgba(14,165,233,0.9);">⏱️</button>
           <button id="btn-bus-horn" class="icon-fab hidden" title="Bus Horn (H)" style="background:rgba(234,179,8,0.85);color:#0f172a;">📣</button>
           <span id="hud-players" class="pill players-pill">1 Online</span>
           <span id="hud-rank" class="pill" style="background:#0f172a;color:#fde047;border:1px solid #f59e0b;">⭐ Backbencher • 0 XP</span>
@@ -215,6 +216,7 @@
               <div class="cam-controls">
                 <img id="phone-photo-preview" class="hidden" alt="Shot" />
                 <button id="phone-nv-btn" class="flip-cam-btn" title="Night Vision Mode" style="font-size:10px;font-weight:800;">NV</button>
+                <button id="phone-pose-btn" class="flip-cam-btn" title="Selfie Pose" style="font-size:11px;">✌️</button>
                 <button id="phone-flip-cam" class="flip-cam-btn" title="Flip Front/Back Camera">🔄</button>
                 <button id="phone-shutter" class="shutter-btn" title="Take Photo"></button>
                 <button id="phone-pin-polaroid" class="download-pill" style="border:none;background:#ec4899;cursor:pointer;" title="Pin to Courtyard Wall">📌 Pin</button>
@@ -250,12 +252,19 @@
       <div id="jumpscare-flash" class="hidden"></div>
       <div id="alarm-flash" class="hidden"></div>
       <div id="sepia-overlay" class="hidden" style="position:fixed;inset:0;pointer-events:none;z-index:11;background:rgba(180,120,50,0.22);backdrop-filter:sepia(0.82) contrast(1.08);"></div>
+      <div id="timefreeze-overlay" class="hidden" style="position:fixed;inset:0;pointer-events:none;z-index:11;background:rgba(56,189,248,0.14);backdrop-filter:saturate(0.35) contrast(1.1);"></div>
+      <div id="mirror-overlay" class="hidden" style="position:fixed;inset:0;pointer-events:none;z-index:11;background:radial-gradient(circle, rgba(220,38,38,0.08), rgba(15,23,42,0.55));"></div>
+      <div id="rainbow-overlay" class="hidden" style="position:fixed;inset:0;pointer-events:none;z-index:11;background:linear-gradient(45deg, rgba(236,72,153,0.18), rgba(56,189,248,0.18), rgba(163,230,53,0.18));"></div>
       <div id="drone-hud" class="hidden" style="position:fixed;bottom:76px;left:50%;transform:translateX(-50%);z-index:35;background:rgba(15,23,42,0.88);border:1.5px solid #38bdf8;color:#38bdf8;padding:6px 14px;border-radius:10px;font-weight:700;font-size:12px;">🛸 FPV DRONE</div>
       <div id="lockdown-hud" class="hidden" style="position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:44;background:rgba(153,27,27,0.92);border:1.5px solid #fca5a5;color:#fff;padding:6px 14px;border-radius:10px;font-weight:700;font-size:12px;">🚨 LOCKDOWN</div>
       <div id="suspicion-hud" class="hidden" style="position:fixed;top:126px;left:50%;transform:translateX(-50%);z-index:44;background:rgba(180,83,9,0.92);border:1.5px solid #fde047;color:#fef08a;padding:5px 12px;border-radius:10px;font-weight:700;font-size:12px;">❓ Suspicion</div>
       <div id="mode-banner" class="hidden" style="position:fixed;top:58px;left:50%;transform:translateX(-50%);z-index:44;background:rgba(124,58,237,0.92);border:1.5px solid #c4b5fd;color:#fff;padding:7px 14px;border-radius:10px;font-weight:700;font-size:13px;max-width:92vw;text-align:center;"></div>
       <div id="pa-banner" class="hidden" style="position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:45;background:rgba(15,23,42,0.92);border:2px solid #facc15;color:#fef08a;padding:10px 18px;border-radius:12px;font-weight:700;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,0.45);max-width:90vw;text-align:center;">
         <span id="pa-banner-text">📢 Announcement</span>
+      </div>
+      <div id="fight-alert-bar" class="hidden" style="position:fixed;top:156px;left:50%;transform:translateX(-50%);z-index:46;background:rgba(154,52,18,0.95);border:2px solid #fb923c;color:#fff;padding:7px 14px;border-radius:12px;font-weight:700;font-size:12px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 20px rgba(0,0,0,0.45);">
+        <span>⚠️ Fight in Ground Washroom!</span>
+        <button id="btn-tp-fight" style="padding:5px 10px;border-radius:8px;border:none;background:#facc15;color:#0f172a;font-weight:800;cursor:pointer;">Teleport (G)</button>
       </div>
       <div id="emote-wheel" class="hidden" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:50;background:rgba(15,23,42,0.94);border:2px solid #38bdf8;border-radius:18px;padding:14px;display:grid;grid-template-columns:repeat(3,minmax(88px,1fr));gap:8px;box-shadow:0 12px 32px rgba(0,0,0,0.6);">
       </div>

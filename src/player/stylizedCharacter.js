@@ -205,6 +205,34 @@ export function createStylizedStudent(house = 'aravali', gender = 'boy') {
   crownGroup.visible = false;
   body.add(crownGroup);
 
+  // Head Boy / Head Girl Gold Sash
+  const sash = new THREE.Mesh(
+    new THREE.BoxGeometry(0.08, 0.56, 0.25),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.45, roughness: 0.3 })
+  );
+  sash.position.set(0, 1.04, 0);
+  sash.rotation.z = 0.58;
+  sash.visible = false;
+  body.add(sash);
+
+  // Ghost Possession Translucent Aura
+  const ghostAura = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.32, 0.95, 6, 10),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.38, depthWrite: false })
+  );
+  ghostAura.position.y = 0.9;
+  ghostAura.visible = false;
+  body.add(ghostAura);
+
+  // Disguise Coat (PT Sir / Principal)
+  const disguiseCoat = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.54, 0.25),
+    new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.6 })
+  );
+  disguiseCoat.position.set(0, 1.02, 0);
+  disguiseCoat.visible = false;
+  body.add(disguiseCoat);
+
   // Articulated Legs (Girl: bare thigh + knee-high white socks + shoes; Boy: check trousers + shoes)
   const makeLeg = (x) => {
     const pivot = new THREE.Group();
@@ -260,6 +288,24 @@ export function createStylizedStudent(house = 'aravali', gender = 'boy') {
 
   const setCrown = (hasCrown) => {
     crownGroup.visible = Boolean(hasCrown);
+  };
+
+  const setSash = (hasSash) => {
+    sash.visible = Boolean(hasSash);
+  };
+
+  const setGhostMode = (isGhost) => {
+    ghostAura.visible = Boolean(isGhost);
+  };
+
+  const setDisguise = (role) => {
+    disguiseCoat.visible = Boolean(role);
+    if (role === 'principal') disguiseCoat.material.color.setHex(0x0f172a);
+    else if (role === 'pt_sir') disguiseCoat.material.color.setHex(0x1d4ed8);
+  };
+
+  const setScale = (scale) => {
+    root.scale.setScalar(scale || 1.0);
   };
 
   const showChatBubble = (text) => {
@@ -367,6 +413,23 @@ export function createStylizedStudent(house = 'aravali', gender = 'boy') {
       legR.rotation.x = hop * 0.25;
       return;
     }
+    if (animState === 'selfie_peace' || animState === 'selfie_thumbs') {
+      armR.rotation.set(-2.3, 0.2, 0.4);
+      armL.rotation.set(-0.9, 0, -0.2);
+      return;
+    }
+    if (animState === 'selfie_dab') {
+      body.rotation.z = -0.15;
+      armL.rotation.set(-2.2, 0.5, -1.1);
+      armR.rotation.set(-1.6, -0.6, 0.9);
+      return;
+    }
+    if (animState === 'selfie_lean') {
+      body.rotation.z = 0.14;
+      armL.rotation.set(-0.4, 0, -0.5);
+      armR.rotation.set(-1.1, 0, 0.2);
+      return;
+    }
 
     if (animState === 'jump') {
       body.rotation.x = 0.08;
@@ -397,5 +460,5 @@ export function createStylizedStudent(house = 'aravali', gender = 'boy') {
     }
   };
 
-  return { root, body, badgeMat, armL, armR, legL, legR, updateAnim, showChatBubble, triggerHitAnim, setGearState, setCrown };
+  return { root, body, badgeMat, armL, armR, legL, legR, updateAnim, showChatBubble, triggerHitAnim, setGearState, setCrown, setSash, setGhostMode, setDisguise, setScale };
 }

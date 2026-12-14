@@ -202,6 +202,35 @@ export class UndergroundHorrorLevel {
         this.onExit?.();
       }
     });
+
+    // Delhi Metro Secret Tunnel beyond Vault (Z = 65..74)
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.85, roughness: 0.3 });
+    for (const rz of [68.2, 69.6]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(60, 0.1, 0.12), railMat);
+      rail.position.set(0, this.Y + 0.05, rz);
+      this.group.add(rail);
+    }
+    this._metro = new THREE.Group();
+    const mBody = new THREE.Mesh(
+      new THREE.BoxGeometry(14, 2.8, 2.4),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.6, roughness: 0.25 })
+    );
+    mBody.position.y = 1.5;
+    const mStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(14.05, 0.35, 2.44),
+      new THREE.MeshStandardMaterial({ color: 0x2563eb })
+    );
+    mStripe.position.y = 1.65;
+    const mLight = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a })
+    );
+    mLight.position.set(7.05, 1.3, 0);
+    this._metro.add(mBody, mStripe, mLight);
+    this._metro.position.set(-45, this.Y, 68.9);
+    this.group.add(this._metro);
+    this._metroTimer = 5;
+    this._metroHorned = false;
   }
 
   getSpawnPoint() {
@@ -256,6 +285,23 @@ export class UndergroundHorrorLevel {
       this._caught = true;
       this.audio?.playJumpscare();
       this.onCaught?.();
+    }
+
+    // Animated Delhi Metro Train passing every 30s
+    if (this._metro) {
+      this._metroTimer -= dt;
+      if (this._metroTimer <= 0) {
+        if (!this._metroHorned) {
+          this._metroHorned = true;
+          this.audio?.playMetroHorn();
+        }
+        this._metro.position.x += 26 * dt;
+        if (this._metro.position.x > 45) {
+          this._metro.position.x = -45;
+          this._metroTimer = 30;
+          this._metroHorned = false;
+        }
+      }
     }
   }
 

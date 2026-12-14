@@ -21,6 +21,10 @@ export function createStudentCharacter(house = 'aravali', gender = 'boy') {
     triggerHitAnim: () => char.triggerHitAnim(),
     setGearState: (phoneOpen, flashlightOn) => char.setGearState(phoneOpen, flashlightOn),
     setCrown: (hasCrown) => char.setCrown(hasCrown),
+    setSash: (hasSash) => char.setSash(hasSash),
+    setGhostMode: (isGhost) => char.setGhostMode(isGhost),
+    setDisguise: (role) => char.setDisguise(role),
+    setScale: (scale) => char.setScale(scale),
     animate: (dt, speedRatio, stateOverride = null) => {
       elapsed += dt;
       let state = stateOverride;

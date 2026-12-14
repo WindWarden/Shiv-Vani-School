@@ -533,6 +533,26 @@ export class AudioManager {
     setTimeout(() => this._beep(1450, 'square', 0.05, 0.08, 0.04, false), 90);
   }
 
+  playFightPunch() {
+    this._beep(95, 'triangle', 0.1, 0.24, 0.08, true);
+    this._playNoiseBurst(0.08, 900, 0.16);
+  }
+
+  playSpark() {
+    this._playNoiseBurst(0.09, 4200, 0.14);
+    this._beep(1900, 'sawtooth', 0.06, 0.07, 0.05, true);
+  }
+
+  playRocketThrust() {
+    this._playNoiseBurst(1.6, 520, 0.28);
+    this._beep(52, 'sawtooth', 1.4, 0.24, 1.2, true);
+  }
+
+  playMetroHorn() {
+    this._beep(220, 'sawtooth', 0.45, 0.16, 0.4, true);
+    this._beep(277, 'sawtooth', 0.45, 0.14, 0.4, true);
+  }
+
   updateFireAlarm(active, dt) {
     if (!active || !this._ctx || this._ctx.state !== 'running') return;
     this._alarmTimer = (this._alarmTimer || 0) - dt;

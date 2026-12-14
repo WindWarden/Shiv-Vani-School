@@ -64,6 +64,10 @@ export class MultiplayerClient {
     this.socket.on('polaroid:pinned', (list) => this.callbacks.onPolaroidsUpdated?.(list));
     this.socket.on('balloon:thrown', (b) => this.callbacks.onBalloonThrown?.(b));
     this.socket.on('hideseek:updated', (hs) => this.callbacks.onHideSeekUpdated?.(hs));
+    this.socket.on('election:updated', (el) => this.callbacks.onElectionUpdated?.(el));
+    this.socket.on('drill:triggered', (d) => this.callbacks.onDrillTriggered?.(d));
+    this.socket.on('rocket:launched', (d) => this.callbacks.onRocketLaunched?.(d));
+    this.socket.on('disguise:detained', (d) => this.callbacks.onDisguiseDetained?.(d));
     this.socket.on('chat:message', (m) => this.callbacks.onChatMessage?.(m));
     this.socket.on('disconnect', () => { this.connected = false; });
   }
@@ -98,5 +102,9 @@ export class MultiplayerClient {
   sendBalloonThrow(b) { this.emit('balloon:throw', b); }
   sendHideSeekStart() { this.emit('hideseek:start'); }
   sendHideSeekTag(targetId) { this.emit('hideseek:tag', { targetId }); }
+  sendElectionVote(candidateId) { this.emit('election:vote', { candidateId }); }
+  sendDrillTrigger() { this.emit('drill:trigger'); }
+  sendRocketLaunch() { this.emit('rocket:launch'); }
+  sendDisguiseTag(targetId) { this.emit('disguise:tag', { targetId }); }
   sendChat(text) { this.emit('chat:send', { text }); }
 }

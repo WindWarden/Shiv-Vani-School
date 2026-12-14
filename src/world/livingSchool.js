@@ -226,8 +226,11 @@ export class LivingSchoolSystem {
     this._detentionCooldown = 0;
     this._lastPhaseKey = '';
     this._chatterTimer = 3.0;
-    this._fightCooldown = 25;
+    this._fightCooldown = 14;
     this._fightState = null;
+    this._recessFightDone = false;
+    this.timeFrozen = false;
+    this.evacDrillActive = false;
 
     this._initPool();
     this._initSeatedInstancedStudents();
@@ -436,8 +439,14 @@ export class LivingSchoolSystem {
 
   getFightAlert() {
     if (!this._fightState) return null;
-    const pos = this._fightState.a.root.position;
-    return { active: true, x: pos.x, y: pos.y, z: pos.z, stage: this._fightState.stage };
+    return { active: true, x: -20.5, y: 0, z: -18.5, stage: this._fightState.stage, locationName: 'Ground Washroom' };
+  }
+
+  triggerEvacuationDrill() {
+    this.evacDrillActive = true;
+    this.students.forEach((s) => { s.despawned = false; s.targetNode = 'courtyard'; });
+    this.teachers.forEach((t) => { t.targetNode = 'courtyard'; });
+    setTimeout(() => { this.evacDrillActive = false; }, 22000);
   }
 
   reportFight(playerPos) {
@@ -680,6 +689,7 @@ export class LivingSchoolSystem {
   }
 
   tick(dt, timeSec, nightFactor, playerPos, isHiddenOrBus = false, sched = null) {
+    if (this.timeFrozen) return null;
     if (this._detentionCooldown > 0) this._detentionCooldown -= dt;
 
     const phaseKey = sched ? `${sched.phaseId}_${sched.periodNum}_${sched.inTransition}` : 'day';
@@ -764,31 +774,59 @@ export class LivingSchoolSystem {
       }
     }
 
-    // 5. Washroom Fights & PT Sir Bust + Pre-Fight Minimap/HUD Alert
-    if (showStudents && (sched?.inTransition || phaseId === 'recess') && !this._fightState) {
-      this._fightCooldown -= dt;
-      if (this._fightCooldown <= 0) {
-        this._fightCooldown = 45;
-        const a = this.students[4];
-        const b = this.students[5];
-        a.targetNode = 'washroom';
-        b.targetNode = 'washroom';
-        this._showNpcBubble(a, 'Tu washroom aa!', 3.0);
-        this._fightState = { a, b, stage: 'walk', timer: 14, reported: false };
-        this.onPaBanner?.('⚠️ RUMOR', 'Two students heading to Ground Washroom for a fight!');
+    // 5. Guaranteed Recess Fights + Frequent Transition Fights, Spectator Crowd & Punch/Kick SFX
+    if (phaseId !== 'recess') this._recessFightDone = false;
+    const shouldStartFight = showStudents && !this._fightState && (
+      (phaseId === 'recess' && !this._recessFightDone) ||
+      (sched?.inTransition && (this._fightCooldown -= dt) <= 0)
+    );
+    if (shouldStartFight) {
+      if (phaseId === 'recess') this._recessFightDone = true;
+      this._fightCooldown = 16;
+      const a = this.students[4];
+      const b = this.students[5];
+      a.targetNode = 'washroom';
+      b.targetNode = 'washroom';
+      this._showNpcBubble(a, 'Tu washroom aa!', 3.0);
+
+      // Route 5 Spectator Crowd students around the fight
+      const cheerLines = ['Oye ladai!', 'Maaro!', 'PT Sir aa rahe!', 'Video banao!'];
+      for (let k = 6; k <= 10; k++) {
+        const sp = this.students[k];
+        if (sp) {
+          sp.targetNode = 'washroom';
+          this._showNpcBubble(sp, cheerLines[k % cheerLines.length], 3.2);
+        }
       }
+      this._fightState = { a, b, stage: 'walk', timer: 16, reported: false, punchSfxTimer: 0 };
+      this.onPaBanner?.('⚠️ FIGHT ALERT', 'Students heading to Ground Washroom for a fight!');
     }
     if (this._fightState) {
       const fs = this._fightState;
       fs.timer -= dt;
       if (fs.stage === 'walk' && fs.a.curNode === 'washroom' && fs.b.curNode === 'washroom') {
         fs.stage = 'scuffle';
-        fs.timer = 10;
+        fs.timer = 12;
         this._scuffleDust.position.set(fs.a.root.position.x, 0.9, fs.a.root.position.z);
         this._scuffleDust.visible = true;
       } else if (fs.stage === 'scuffle') {
-        fs.a.armL.rotation.x = Math.sin(timeSec * 18) * 1.3;
-        fs.b.armR.rotation.x = Math.cos(timeSec * 18) * 1.3;
+        fs.a.armL.rotation.x = Math.sin(timeSec * 18) * 1.4;
+        fs.a.legR.rotation.x = Math.cos(timeSec * 14) * 0.9;
+        fs.b.armR.rotation.x = Math.cos(timeSec * 18) * 1.4;
+        fs.b.legL.rotation.x = Math.sin(timeSec * 14) * 0.9;
+        for (let k = 6; k <= 10; k++) {
+          const sp = this.students[k];
+          if (sp && sp.curNode === 'washroom') {
+            sp.body.position.y = Math.abs(Math.sin(timeSec * 8 + k)) * 0.16;
+          }
+        }
+        fs.punchSfxTimer -= dt;
+        if (fs.punchSfxTimer <= 0) {
+          fs.punchSfxTimer = 0.45;
+          if (fs.a.root.position.distanceToSquared(playerPos) < 784) {
+            this.audio?.playFightPunch();
+          }
+        }
         this._scuffleDust.scale.setScalar(0.85 + Math.sin(timeSec * 14) * 0.25);
         if (fs.timer <= 0 || this.ptSir.root.position.distanceTo(fs.a.root.position) < 8) {
           fs.stage = 'busted';

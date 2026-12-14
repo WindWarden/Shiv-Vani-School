@@ -51,6 +51,14 @@ export class InGamePhone {
     document.getElementById('phone-flip-cam')?.addEventListener('click', () => {
       this.isFrontCam = !this.isFrontCam;
     });
+    const poses = [null, 'selfie_peace', 'selfie_thumbs', 'selfie_dab', 'selfie_lean'];
+    let poseIdx = 0;
+    const poseBtn = document.getElementById('phone-pose-btn');
+    poseBtn?.addEventListener('click', () => {
+      poseIdx = (poseIdx + 1) % poses.length;
+      this.selfiePose = poses[poseIdx];
+      poseBtn.style.background = this.selfiePose ? '#ec4899' : 'rgba(15,23,42,0.8)';
+    });
     const nvBtn = document.getElementById('phone-nv-btn');
     nvBtn?.addEventListener('click', () => {
       this.nightVision = !this.nightVision;

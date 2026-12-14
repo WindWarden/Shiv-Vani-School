@@ -33,6 +33,8 @@ import { HighlightFeatures } from './systems/highlightFeatures.js';
 import { LivingSchoolSystem } from './world/livingSchool.js';
 import { GameModesSystem } from './systems/gameModes.js';
 import { SpecialFeatures } from './systems/specialFeatures.js';
+import { MiniGamesAndPuzzles } from './systems/miniGamesAndPuzzles.js';
+import { UniquePowersSystem } from './systems/uniquePowers.js';
 
 const isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || window.innerWidth < 768;
 
@@ -280,6 +282,7 @@ const mp = new MultiplayerClient({
     if (snap.fireAlarm !== undefined) highlights.setFireAlarm(snap.fireAlarm);
     if (snap.polaroids) highlights.updatePolaroids(snap.polaroids);
     if (snap.hideSeek) gameModes.applyHideSeek(snap.hideSeek);
+    if (snap.election) miniGames.election = snap.election;
   },
   onPlayerJoined: (p) => {
     if (p.id !== mp.selfId) remoteP.add(p);
@@ -324,8 +327,25 @@ const mp = new MultiplayerClient({
     if (d.active) livingSchool.alertPtSir();
   },
   onPolaroidsUpdated: (list) => highlights.updatePolaroids(list),
-  onBalloonThrown: (b) => hotbar.spawnBalloon(b.x, b.y, b.z, b.vx, b.vy, b.vz, b.color, false),
+  onBalloonThrown: () => {},
   onHideSeekUpdated: (hs) => gameModes.applyHideSeek(hs),
+  onElectionUpdated: (el) => {
+    miniGames.election = el;
+    student.setSash(el?.winnerId === mp.selfId);
+    if (el?.winnerName) sandbox.showPaAnnouncement('🗳️ HEAD LEADER ELECTED', `${el.winnerName} is now School Head Boy/Girl!`);
+  },
+  onDrillTriggered: () => {
+    highlights.setFireAlarm(true);
+    miniGames.drillShakeTimer = 6.0;
+    livingSchool.triggerEvacuationDrill();
+    sandbox.showPaAnnouncement('🚨 EVACUATION DRILL', 'Earthquake/Fire Drill! All students evacuate to Central Courtyard!');
+  },
+  onRocketLaunched: () => powers.triggerRocketLaunch(),
+  onDisguiseDetained: ({ by }) => {
+    controller.teleport(-1.2, 0, 18.2, 0);
+    gameModes.startDetention();
+    sandbox.showPaAnnouncement('🚨 DETENTION', `Caught by ${by}!`);
+  },
   onChatMessage: (m) => {
     hud?.addChatMsg(m);
     if (!m.system && m.text) {
@@ -355,6 +375,43 @@ const highlights = new HighlightFeatures(scene, physics, audio, particlePool, mp
 const livingSchool = new LivingSchoolSystem(scene, audio, busSystem, (title, msg) => sandbox.showPaAnnouncement(title, msg), physics);
 const gameModes = new GameModesSystem(mp, audio, onInteractModal, () => hud?.closeModal());
 const special = new SpecialFeatures(scene, camera, physics, audio, (t, m) => sandbox.showPaAnnouncement(t, m), (x, c) => gameModes.award(x, c));
+const miniGames = new MiniGamesAndPuzzles(scene, physics, audio, particlePool, mp, onInteractModal, () => hud?.closeModal(), (t, m) => sandbox.showPaAnnouncement(t, m), (x, c) => gameModes.award(x, c));
+const powers = new UniquePowersSystem(scene, physics, audio, particlePool, mp, (t, m) => sandbox.showPaAnnouncement(t, m), (x, c) => gameModes.award(x, c));
+
+miniGames.getCandidates = () => {
+  const list = [{ id: mp.selfId || 'local', name: localPlayerName }];
+  for (const [id, rp] of remoteP.players) list.push({ id, name: rp.name || 'Student' });
+  return list;
+};
+miniGames.onEscapeDetention = () => {
+  gameModes.detentionTimer = 0;
+  controller.teleport(0, 0, 10.5, 0);
+  sandbox.showPaAnnouncement('VENT ESCAPE!', 'Crawled out of Detention to the Courtyard!');
+};
+miniGames.onUnlockTimeWatch = () => {
+  powers.timeWatchUnlocked = true;
+  document.getElementById('btn-timewatch')?.classList.remove('hidden');
+};
+document.getElementById('btn-timewatch')?.addEventListener('click', () => powers.activateTimeFreeze());
+document.getElementById('btn-tp-fight')?.addEventListener('click', () => {
+  const fa = livingSchool.getFightAlert();
+  if (fa) controller.teleport(fa.x, fa.y, fa.z, Math.PI);
+});
+
+// Evacuation Drill button inside Principal's Office
+physics.addInteractable({
+  id: 'EVAC-DRILL-SWITCH',
+  x: -1.6, y: 0, z: 17.5,
+  radius: 2.3,
+  label: 'Trigger School Evacuation Drill',
+  onInteract: () => {
+    mp.sendDrillTrigger();
+    highlights.setFireAlarm(true);
+    miniGames.drillShakeTimer = 6.0;
+    livingSchool.triggerEvacuationDrill();
+  }
+});
+
 highlights.onAlarmTriggered = () => livingSchool.alertPtSir();
 
 // ==================== SEAT SYSTEM ====================
@@ -431,7 +488,9 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyB') {
     toggleEmoteWheel();
   } else if (e.code === 'KeyG') {
-    sandbox.launchPaperPlane(controller.position, controller.yaw, controller.pitch);
+    const fa = livingSchool.getFightAlert();
+    if (fa) controller.teleport(fa.x, fa.y, fa.z, Math.PI);
+    else sandbox.launchPaperPlane(controller.position, controller.yaw, controller.pitch);
   } else if (e.code === 'KeyH' && busSystem.localSeat === 'driver') {
     busSystem.triggerHorn();
   }
@@ -506,6 +565,22 @@ const controller = new PlayerController(
     if (rooftopSystem.telescopeActive) { rooftopSystem.toggleTelescope(false); return; }
     if (busSystem.localSeat) { busSystem.exitSeat(controller); return; }
     if (seatedSeat) { seatSystem.stand(); return; }
+    if (powers.disguise) {
+      for (const [pid, rp] of remoteP.players) {
+        if (Math.hypot(rp.current.x - controller.position.x, rp.current.z - controller.position.z) < 2.4 &&
+            Math.abs(rp.current.y - controller.position.y) < 2.0) {
+          mp.sendDisguiseTag(pid);
+          audio.playWhistle();
+          gameModes.award(20, 10);
+          return;
+        }
+      }
+    }
+    if (livingSchool.reportFight(controller.position)) {
+      gameModes.award(25, 10);
+      sandbox.showPaAnnouncement('REPORTED FIGHT', '+25 Discipline XP!');
+      return;
+    }
     const special = busSystem.getInteractPrompt(controller.position, controller.grounded) ||
       rooftopSystem.getInteractPrompt(controller.position);
     if (special) {
@@ -614,15 +689,16 @@ window.addEventListener('orientationchange', () => {
 
 // ==================== MULTIPLAYER DELTA SYNC (15 Hz) ====================
 let lastMoveSend = 0;
-let lastSent = { x: NaN, y: NaN, z: NaN, yaw: NaN, anim: '', heldItem: '', zone: 'school', phoneOpen: false, flashlightOn: false, hasCrown: false };
+let lastSent = { x: NaN, y: NaN, z: NaN, yaw: NaN, anim: '', heldItem: '', zone: 'school', phoneOpen: false, flashlightOn: false, hasCrown: false, playerScale: 1, isGhost: false, disguise: null, isHeadLeader: false };
 
 function maybeBroadcastMove(now) {
   if (!mp.connected || now - lastMoveSend < 66) return;
   const anim = (seatedSeat || busSystem.localSeat)
     ? 'sit'
-    : (!controller.grounded ? 'jump' : (controller.isMoving ? (controller.sprinting ? 'sprint' : 'walk') : (sandbox.activeEmote || 'idle')));
+    : (!controller.grounded ? 'jump' : (controller.isMoving ? (controller.sprinting ? 'sprint' : 'walk') : (phone.selfiePose || sandbox.activeEmote || 'idle')));
   const yaw = controller.firstPerson ? controller.yaw : student.mesh.rotation.y;
   const heldItem = basketball.carrierId === 'local' ? 'basketball' : 'none';
+  const isHeadLeader = miniGames.election?.winnerId === mp.selfId;
 
   const changed =
     Math.abs(controller.position.x - lastSent.x) > 0.02 ||
@@ -634,11 +710,19 @@ function maybeBroadcastMove(now) {
     currentZone !== lastSent.zone ||
     phone.isOpen !== lastSent.phoneOpen ||
     flashlightOn !== lastSent.flashlightOn ||
-    sandbox.hasCrown !== lastSent.hasCrown;
+    sandbox.hasCrown !== lastSent.hasCrown ||
+    powers.playerScale !== lastSent.playerScale ||
+    powers.isGhost !== lastSent.isGhost ||
+    powers.disguise !== lastSent.disguise ||
+    isHeadLeader !== lastSent.isHeadLeader;
 
   if (!changed) return;
   lastMoveSend = now;
-  lastSent = { x: controller.position.x, y: controller.position.y, z: controller.position.z, yaw, anim, heldItem, zone: currentZone, phoneOpen: phone.isOpen, flashlightOn, hasCrown: sandbox.hasCrown };
+  lastSent = {
+    x: controller.position.x, y: controller.position.y, z: controller.position.z, yaw, anim, heldItem,
+    zone: currentZone, phoneOpen: phone.isOpen, flashlightOn, hasCrown: sandbox.hasCrown,
+    playerScale: powers.playerScale, isGhost: powers.isGhost, disguise: powers.disguise, isHeadLeader
+  };
   mp.sendMove(lastSent);
 }
 
@@ -691,10 +775,10 @@ function animate(now) {
   const blockingModal = hud.isModalOpen() || volleyball.isTeamModalOpen() || smartboardOS.isOpen || receptionPC.isOpen || !joinOverlay.classList.contains('hidden');
   controller.paused = blockingModal;
   controller.skipMove = Boolean(busSystem.localSeat || rooftopSystem.ziplineProgress >= 0 || highlights.inLocker || special.droneActive);
-  controller.gravityScale = highlights.getGravityScale();
-  controller.speedMultiplier = sandbox.speedBuff;
+  controller.gravityScale = (powers.mirrorMode || powers.toxicTimer > 0) ? 0.34 : highlights.getGravityScale();
+  controller.speedMultiplier = sandbox.speedBuff * (powers.playerScale > 1.5 ? 1.35 : 1.0);
   controller.jumpMultiplier = sandbox.jumpBuff;
-  controller.emoteOverride = sandbox.activeEmote;
+  controller.emoteOverride = phone.selfiePose || sandbox.activeEmote;
 
   if (special.droneActive) {
     if (touchControls.enabled) {
@@ -771,12 +855,22 @@ function animate(now) {
       sandbox.showPaAnnouncement('GHOST BANISHED!', '+10 Ghost Hunter Points & +25 XP!');
     }
     if (banishRes?.caught) {
-      gameModes.onGhostCaught(controller);
+      if (gameModes.nightSurvivalOn) gameModes.onGhostCaught(controller);
+      else powers.enterGhostMode();
     }
-    volleyball.tick(dt);
-    bisleriDelivery.tick(dt);
+    const frozen = powers.timeFreezeTimer > 0;
+    livingSchool.timeFrozen = frozen;
+    busSystem.timeFrozen = frozen;
+    if (!frozen) {
+      volleyball.tick(dt);
+      bisleriDelivery.tick(dt);
+    }
     highlights.tick(dt, timeSec, controller, student);
-    const ptEvent = livingSchool.tick(dt, timeSec, dayNight.nightFactor, controller.position, Boolean(highlights.inLocker || busSystem.localSeat), sched);
+    miniGames.tick(dt, timeSec, special.dronePos, special.droneActive, camera);
+    powers.tick(dt, timeSec, controller, student, dayNight.nightFactor, sandbox.djMode, miniGames.election?.winnerName, livingSchool.getFightAlert(), remoteP.players);
+    const fa = livingSchool.getFightAlert();
+    document.getElementById('fight-alert-bar')?.classList.toggle('hidden', !fa);
+    const ptEvent = livingSchool.tick(dt, timeSec, dayNight.nightFactor, controller.position, Boolean(highlights.inLocker || busSystem.localSeat || powers.isGhost), sched);
     if (ptEvent === 'caught_detention') {
       controller.teleport(-1.2, 0, 18.2, 0);
       gameModes.startDetention();
