@@ -1,4 +1,15 @@
 import * as THREE from 'three';
+import {
+  heightToNormalTex,
+  makePlasterPBR,
+  makePolishedTilePBR,
+  makeConcretePaverPBR,
+  makeBrickPBR,
+  makeWoodPBR,
+  makeBrushedMetalPBR,
+  makeAsphaltPBR,
+  makeGrassPBR
+} from './pbrMaps.js';
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -584,58 +595,188 @@ export function createDadoWallTextures() {
 }
 
 export function createMaterialLibrary() {
-  const breezewayTex = createBreezewayTileTexture();
-  breezewayTex.repeat.set(1, 1); // Scaled per-mesh via world-space UVs!
-  const courtyardTex = createCourtyardPavingTexture();
-  courtyardTex.repeat.set(1, 1);
-  const terracottaTex = createTerracottaTexture();
-  const terracottaBump = createTerracottaBumpTexture();
+  const plaster = makePlasterPBR([232, 236, 242]);
+  const pillarPlaster = makePlasterPBR([238, 241, 245]);
+  const polishedTile = makePolishedTilePBR();
+  const paver = makeConcretePaverPBR();
+  const brick = makeBrickPBR();
   const dado = createDadoWallTextures();
   const graniteTex = createGraniteTexture();
   const dropCeilingTex = createDropCeilingTexture();
+  const darkWood = makeWoodPBR([142, 92, 48], [92, 54, 24]);
+  const lightWood = makeWoodPBR([196, 150, 96], [148, 104, 58]);
+  const metal = makeBrushedMetalPBR();
+  const asphalt = makeAsphaltPBR();
+  const grass = makeGrassPBR();
+
+  // Normal map for ceramic dado tile grout lines & border strip
+  const dSize = 256;
+  const dH = new Float32Array(dSize * dSize);
+  for (let y = 0; y < dSize; y++) {
+    for (let x = 0; x < dSize; x++) {
+      if (y < 174) dH[y * dSize + x] = 0.55;
+      else if (y < 181) dH[y * dSize + x] = 0.85;
+      else {
+        const gx = x % 32;
+        const gy = (y - 181) % 25;
+        dH[y * dSize + x] = (gx < 2 || gy < 2) ? 0.15 : 0.9;
+      }
+    }
+  }
+  const dadoNormal = heightToNormalTex(dH, dSize, 2.2, 1, 1);
+  dadoNormal.wrapT = THREE.ClampToEdgeWrapping;
+
+  const breezewayFloor = new THREE.MeshPhysicalMaterial({
+    map: polishedTile.map,
+    normalMap: polishedTile.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: polishedTile.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.06,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.18,
+    envMapIntensity: 1.25
+  });
+
+  const courtyardFloor = new THREE.MeshStandardMaterial({
+    map: paver.map,
+    normalMap: paver.normalMap,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughnessMap: paver.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.02,
+    envMapIntensity: 0.85
+  });
 
   return {
-    whiteConcrete: new THREE.MeshStandardMaterial({ color: 0xe8ecf2, roughness: 0.86 }),
+    whiteConcrete: new THREE.MeshStandardMaterial({
+      map: plaster.map,
+      normalMap: plaster.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: plaster.roughnessMap,
+      roughness: 1.0,
+      metalness: 0.02,
+      envMapIntensity: 0.85
+    }),
     corridorDado: new THREE.MeshStandardMaterial({
       map: dado.map,
       roughnessMap: dado.roughnessMap,
-      bumpMap: dado.roughnessMap,
-      bumpScale: 0.01,
+      normalMap: dadoNormal,
+      normalScale: new THREE.Vector2(0.65, 0.65),
       roughness: 1.0,
+      metalness: 0.05,
+      envMapIntensity: 1.05
+    }),
+    whitePillar: new THREE.MeshStandardMaterial({
+      map: pillarPlaster.map,
+      normalMap: pillarPlaster.normalMap,
+      normalScale: new THREE.Vector2(0.4, 0.4),
+      roughnessMap: pillarPlaster.roughnessMap,
+      roughness: 0.95,
+      metalness: 0.02,
+      envMapIntensity: 0.9
+    }),
+    terracotta: new THREE.MeshStandardMaterial({
+      map: brick.map,
+      normalMap: brick.normalMap,
+      normalScale: new THREE.Vector2(1.1, 1.1),
+      roughnessMap: brick.roughnessMap,
+      roughness: 1.0,
+      metalness: 0.03,
+      envMapIntensity: 0.8
+    }),
+    terracottaSolid: new THREE.MeshStandardMaterial({
+      map: brick.map,
+      normalMap: brick.normalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughnessMap: brick.roughnessMap,
+      color: 0xd99b94,
+      roughness: 0.95,
+      metalness: 0.02
+    }),
+    granite: new THREE.MeshPhysicalMaterial({
+      map: graniteTex,
+      normalMap: polishedTile.normalMap,
+      normalScale: new THREE.Vector2(0.25, 0.25),
+      roughness: 0.24,
+      metalness: 0.18,
+      clearcoat: 0.5,
+      clearcoatRoughness: 0.15,
+      envMapIntensity: 1.2
+    }),
+    courtyardFloor,
+    courtyardTile: courtyardFloor,
+    breezewayFloor,
+    breezewayTile: breezewayFloor,
+    interiorFloor: new THREE.MeshPhysicalMaterial({
+      map: polishedTile.map,
+      normalMap: polishedTile.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: polishedTile.roughnessMap,
+      color: 0xedf2f7,
+      roughness: 1.0,
+      metalness: 0.04,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 1.15
+    }),
+    stairStep: new THREE.MeshStandardMaterial({
+      map: paver.map,
+      normalMap: paver.normalMap,
+      normalScale: new THREE.Vector2(0.7, 0.7),
+      color: 0x9ca3af,
+      roughness: 0.78,
       metalness: 0.05
     }),
-    whitePillar: new THREE.MeshStandardMaterial({ color: 0xeef1f5, roughness: 0.72 }),
-    terracotta: new THREE.MeshStandardMaterial({
-      map: terracottaTex,
-      bumpMap: terracottaBump,
-      bumpScale: 0.035,
-      roughness: 0.85
+    darkGreyMetal: new THREE.MeshStandardMaterial({
+      color: 0x333942,
+      normalMap: metal.normalMap,
+      normalScale: new THREE.Vector2(0.4, 0.4),
+      roughnessMap: metal.roughnessMap,
+      roughness: 1.0,
+      metalness: 0.78,
+      envMapIntensity: 1.3
     }),
-    terracottaSolid: new THREE.MeshStandardMaterial({ color: 0xa63a30, roughness: 0.82 }),
-    granite: new THREE.MeshStandardMaterial({ map: graniteTex, roughness: 0.32, metalness: 0.2 }),
-    courtyardFloor: new THREE.MeshStandardMaterial({ map: courtyardTex, roughness: 0.85 }),
-    breezewayFloor: new THREE.MeshStandardMaterial({ map: breezewayTex, roughness: 0.2, metalness: 0.08 }),
-    interiorFloor: new THREE.MeshStandardMaterial({ map: breezewayTex, color: 0xe2e8f0, roughness: 0.22, metalness: 0.05 }),
-    stairStep: new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.75 }),
-    darkGreyMetal: new THREE.MeshStandardMaterial({ color: 0x333942, roughness: 0.45, metalness: 0.55 }),
-    steelPipe: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.28, metalness: 0.8 }),
+    steelPipe: new THREE.MeshStandardMaterial({
+      color: 0xd1d5db,
+      normalMap: metal.normalMap,
+      normalScale: new THREE.Vector2(0.3, 0.3),
+      roughnessMap: metal.roughnessMap,
+      roughness: 0.85,
+      metalness: 0.88,
+      envMapIntensity: 1.4
+    }),
     blueGlass: new THREE.MeshPhysicalMaterial({
       color: 0x1e3a5f,
-      roughness: 0.12,
-      metalness: 0.1,
+      roughness: 0.07,
+      metalness: 0.12,
+      reflectivity: 0.92,
+      ior: 1.52,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      envMapIntensity: 1.55,
       transparent: true,
-      opacity: 0.68
+      opacity: 0.62
     }),
     clearGlass: new THREE.MeshPhysicalMaterial({
       color: 0xdbeafe,
-      roughness: 0.08,
+      roughness: 0.05,
+      metalness: 0.05,
+      reflectivity: 0.9,
+      ior: 1.5,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: 1.5,
       transparent: true,
-      opacity: 0.38
+      opacity: 0.34
     }),
     greenCanopy: new THREE.MeshPhysicalMaterial({
       map: createRibbedCanopyTexture(),
       color: 0x4ade80,
-      roughness: 0.25,
+      roughness: 0.18,
+      clearcoat: 0.7,
+      clearcoatRoughness: 0.12,
+      envMapIntensity: 1.25,
       transparent: true,
       opacity: 0.78,
       side: THREE.DoubleSide
@@ -645,39 +786,144 @@ export function createMaterialLibrary() {
       transparent: true,
       depthWrite: false
     }),
-    tricolor: new THREE.MeshStandardMaterial({ map: createTricolorTexture(), side: THREE.DoubleSide, roughness: 0.7 }),
+    tricolor: new THREE.MeshStandardMaterial({ map: createTricolorTexture(), side: THREE.DoubleSide, roughness: 0.78 }),
     noticeBoard: new THREE.MeshStandardMaterial({ map: createNoticeBoardTexture(), roughness: 0.55 }),
-    greenMetal: new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.4, metalness: 0.5 }),
-    woodDoor: new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.65 }),
-    woodStage: new THREE.MeshStandardMaterial({ color: 0x9c6b3b, roughness: 0.55 }),
-    deskWood: new THREE.MeshStandardMaterial({ color: 0xc2935b, roughness: 0.6 }),
-    deskFrame: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.5 }),
-    redChair: new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55 }),
-    blackLeather: new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.45 }),
+    greenMetal: new THREE.MeshStandardMaterial({
+      color: 0x15803d,
+      normalMap: metal.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: metal.roughnessMap,
+      roughness: 0.95,
+      metalness: 0.68,
+      envMapIntensity: 1.25
+    }),
+    woodDoor: new THREE.MeshStandardMaterial({
+      map: darkWood.map,
+      normalMap: darkWood.normalMap,
+      normalScale: new THREE.Vector2(0.7, 0.7),
+      roughnessMap: darkWood.roughnessMap,
+      roughness: 1.0,
+      metalness: 0.04,
+      envMapIntensity: 0.95
+    }),
+    woodStage: new THREE.MeshStandardMaterial({
+      map: darkWood.map,
+      normalMap: darkWood.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: darkWood.roughnessMap,
+      color: 0xc2935b,
+      roughness: 0.9,
+      metalness: 0.05
+    }),
+    deskWood: new THREE.MeshStandardMaterial({
+      map: lightWood.map,
+      normalMap: lightWood.normalMap,
+      normalScale: new THREE.Vector2(0.6, 0.6),
+      roughnessMap: lightWood.roughnessMap,
+      roughness: 0.92,
+      metalness: 0.03,
+      envMapIntensity: 1.0
+    }),
+    deskFrame: new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      normalMap: metal.normalMap,
+      roughnessMap: metal.roughnessMap,
+      roughness: 0.95,
+      metalness: 0.65,
+      envMapIntensity: 1.15
+    }),
+    redChair: new THREE.MeshPhysicalMaterial({
+      color: 0xb91c1c,
+      normalMap: plaster.normalMap,
+      normalScale: new THREE.Vector2(0.2, 0.2),
+      roughness: 0.42,
+      clearcoat: 0.3,
+      clearcoatRoughness: 0.35
+    }),
+    blackLeather: new THREE.MeshStandardMaterial({
+      color: 0x18181b,
+      normalMap: plaster.normalMap,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      roughness: 0.48,
+      metalness: 0.05
+    }),
     blackCurtain: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.95, side: THREE.DoubleSide }),
-    marbleTrim: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35 }),
-    dropCeiling: new THREE.MeshStandardMaterial({ map: dropCeilingTex, roughness: 0.7 }),
-    smartBoard: new THREE.MeshStandardMaterial({ map: createSmartBoardTexture(), roughness: 0.35 }),
-    menuBoard: new THREE.MeshStandardMaterial({ map: createMenuBoardTexture(), roughness: 0.4 }),
-    houseBoard: new THREE.MeshStandardMaterial({ map: createHouseBoardsTexture(), roughness: 0.45 }),
-    emblem: new THREE.MeshStandardMaterial({ map: createEmblemTexture(), transparent: true, roughness: 0.35 }),
-    signboard: new THREE.MeshStandardMaterial({ map: createSignboardTexture(), roughness: 0.4 }),
-    busYellow: new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.38, metalness: 0.15 }),
-    foliageGreen: new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.85 }),
-    potTerracotta: new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.85 }),
-    asphalt: new THREE.MeshStandardMaterial({ color: 0x272a30, roughness: 0.9 }),
-    sidewalk: new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.88 }),
-    acWhite: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45 }),
-    cctvBlack: new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.35, metalness: 0.4 }),
-    cctvWhite: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 }),
-    binGreen: new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.5 }),
-    binBlue: new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.5 }),
-    porcelain: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 }),
+    marbleTrim: new THREE.MeshPhysicalMaterial({
+      map: polishedTile.map,
+      normalMap: polishedTile.normalMap,
+      normalScale: new THREE.Vector2(0.2, 0.2),
+      color: 0xb8c4d0,
+      roughness: 0.28,
+      clearcoat: 0.4,
+      envMapIntensity: 1.1
+    }),
+    dropCeiling: new THREE.MeshStandardMaterial({
+      map: dropCeilingTex,
+      normalMap: plaster.normalMap,
+      normalScale: new THREE.Vector2(0.3, 0.3),
+      roughness: 0.82
+    }),
+    smartBoard: new THREE.MeshPhysicalMaterial({
+      map: createSmartBoardTexture(),
+      roughness: 0.22,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.1,
+      envMapIntensity: 1.15
+    }),
+    menuBoard: new THREE.MeshStandardMaterial({ map: createMenuBoardTexture(), roughness: 0.38 }),
+    houseBoard: new THREE.MeshStandardMaterial({ map: createHouseBoardsTexture(), roughness: 0.42 }),
+    emblem: new THREE.MeshStandardMaterial({ map: createEmblemTexture(), transparent: true, roughness: 0.32, metalness: 0.25 }),
+    signboard: new THREE.MeshStandardMaterial({ map: createSignboardTexture(), roughness: 0.35, clearcoat: 0.3 }),
+    busYellow: new THREE.MeshPhysicalMaterial({
+      color: 0xf59e0b,
+      roughness: 0.28,
+      metalness: 0.22,
+      clearcoat: 0.75,
+      clearcoatRoughness: 0.12,
+      envMapIntensity: 1.25
+    }),
+    foliageGreen: new THREE.MeshStandardMaterial({
+      map: grass.map,
+      normalMap: grass.normalMap,
+      normalScale: new THREE.Vector2(0.8, 0.8),
+      roughness: 0.88
+    }),
+    potTerracotta: new THREE.MeshStandardMaterial({
+      map: brick.map,
+      normalMap: plaster.normalMap,
+      color: 0xc26520,
+      roughness: 0.86
+    }),
+    asphalt: new THREE.MeshStandardMaterial({
+      map: asphalt.map,
+      normalMap: asphalt.normalMap,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughness: 0.92
+    }),
+    sidewalk: new THREE.MeshStandardMaterial({
+      map: paver.map,
+      normalMap: paver.normalMap,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      color: 0x9ca3af,
+      roughness: 0.88
+    }),
+    acWhite: new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, roughness: 0.35, clearcoat: 0.35 }),
+    cctvBlack: new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.32, metalness: 0.55 }),
+    cctvWhite: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.38 }),
+    binGreen: new THREE.MeshPhysicalMaterial({ color: 0x16a34a, roughness: 0.38, clearcoat: 0.3 }),
+    binBlue: new THREE.MeshPhysicalMaterial({ color: 0x2563eb, roughness: 0.38, clearcoat: 0.3 }),
+    porcelain: new THREE.MeshPhysicalMaterial({
+      color: 0xf8fafc,
+      roughness: 0.14,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.25
+    }),
     screenGlow: new THREE.MeshStandardMaterial({
       color: 0x0f172a,
       emissive: 0x1d4ed8,
       emissiveIntensity: 0.45,
-      roughness: 0.25
+      roughness: 0.2
     })
   };
 }
