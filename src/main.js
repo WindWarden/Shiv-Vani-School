@@ -84,20 +84,31 @@ renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xbae6fd, 0.0042);
 
-// Lightweight procedural PMREM environment cubemap for PBR specular reflections
+// Rich procedural PMREM environment cubemap (Sky + Horizon + Sun + Ground Bounce) for AAA PBR reflections
 {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  envScene.add(new THREE.HemisphereLight(0xbae6fd, 0x94a3b8, 1.3));
-  const envWall = new THREE.Mesh(
-    new THREE.BoxGeometry(10, 10, 10),
-    new THREE.MeshBasicMaterial({ color: 0xe2e8f0, side: THREE.BackSide })
+  envScene.add(new THREE.HemisphereLight(0x7dd3fc, 0x475569, 1.5));
+  const skyGeo = new THREE.SphereGeometry(12, 16, 12);
+  const skyMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, side: THREE.BackSide });
+  const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+  const groundMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(24, 24),
+    new THREE.MeshBasicMaterial({ color: 0x64748b, side: THREE.DoubleSide })
   );
-  envScene.add(envWall);
-  const rt = pmrem.fromScene(envScene, 0.04);
+  groundMesh.rotation.x = Math.PI / 2;
+  groundMesh.position.y = -2.5;
+  const sunDisc = new THREE.Mesh(
+    new THREE.SphereGeometry(1.4, 12, 10),
+    new THREE.MeshBasicMaterial({ color: 0xfffbeb })
+  );
+  sunDisc.position.set(6, 7, 5);
+  envScene.add(skyMesh, groundMesh, sunDisc);
+  const rt = pmrem.fromScene(envScene, 0.035);
   scene.environment = rt.texture;
-  envWall.geometry.dispose();
-  envWall.material.dispose();
+  skyGeo.dispose(); skyMat.dispose();
+  groundMesh.geometry.dispose(); groundMesh.material.dispose();
+  sunDisc.geometry.dispose(); sunDisc.material.dispose();
   pmrem.dispose();
 }
 
